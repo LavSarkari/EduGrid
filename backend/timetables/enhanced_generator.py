@@ -132,22 +132,15 @@ class EnhancedTimetableGenerator:
         # 5. Prioritize subjects
         self.subjects = self._prioritize_subjects(self.subjects)
         
+        # 6. Calculate domains
+        for subject_req in self.subjects:
+            self.domains[subject_req.subject.id] = self._calculate_domain(subject_req)
+        
+        print(f"✓ Loaded {len(self.faculty)} faculty, {len(self.rooms)} rooms, {len(self.subjects)} subjects")
+    
+    def _load_faculty(self):
+        """Load faculty for this department"""
         department_id = self.batch.department_id
-        
-        if department_id:
-            self.faculty = list(Faculty.objects.filter(
-                department_id=department_id
-            ).select_related('department'))
-        else:
-            self.faculty = list(Faculty.objects.all())
-        
-        if not self.faculty:
-            raise TimetableGenerationError(
-                "No faculty found for this department",
-                suggestions=["Add faculty members in the onboarding process"]
-            )
-   
-    def _load_rooms(self):
         """Load rooms for this department"""
         department_id = self.batch.department_id
         
