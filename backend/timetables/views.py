@@ -7,7 +7,6 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 from batches.models import Batch
-from .multi_generator import MultiTimetableGenerator, TimetableAnalytics
 from .enhanced_generator import EnhancedTimetableGenerator
 from .serializers import TimetableSerializer, TimetableCellSerializer
 from .models import Timetable
