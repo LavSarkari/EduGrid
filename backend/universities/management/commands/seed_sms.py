@@ -16,7 +16,7 @@ class Command(BaseCommand):
         self.stdout.write("🚀 Starting SMS Lucknow Data Seed...")
         self.stdout.write("=" * 60)
 
-        # AKTU B.Tech CSE Subjects
+        # AKTU B.Tech CSE Subjects (All 8 Semesters)
         BTECH_CSE_SUBJECTS = {
             1: [
                 {'code': 'KAS101', 'name': 'Engineering Mathematics-I', 'credits': 4, 'lectures': 4, 'is_lab': False},
@@ -26,15 +26,106 @@ class Command(BaseCommand):
                 {'code': 'KAS104', 'name': 'Physics Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
                 {'code': 'KAS105', 'name': 'Chemistry Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
             ],
+            2: [
+                {'code': 'KAS201', 'name': 'Engineering Mathematics-II', 'credits': 4, 'lectures': 4, 'is_lab': False},
+                {'code': 'KAS202', 'name': 'Engineering Graphics', 'credits': 4, 'lectures': 2, 'is_lab': False},
+                {'code': 'KES201', 'name': 'Basic Electronics Engineering', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS201', 'name': 'Programming for Problem Solving', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KAS203', 'name': 'Graphics Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'KCS202', 'name': 'Programming Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            3: [
+                {'code': 'KAS301', 'name': 'Mathematics-III', 'credits': 4, 'lectures': 4, 'is_lab': False},
+                {'code': 'KCS301', 'name': 'Data Structures', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS302', 'name': 'Computer Organization', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS303', 'name': 'Object Oriented Programming', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS304', 'name': 'Data Structures Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'KCS305', 'name': 'OOP Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            4: [
+                {'code': 'KAS401', 'name': 'Discrete Mathematics', 'credits': 4, 'lectures': 4, 'is_lab': False},
+                {'code': 'KCS401', 'name': 'Database Management Systems', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS402', 'name': 'Operating Systems', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS403', 'name': 'Theory of Automata', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS404', 'name': 'DBMS Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'KCS405', 'name': 'Operating Systems Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            5: [
+                {'code': 'KCS501', 'name': 'Design and Analysis of Algorithms', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS502', 'name': 'Computer Networks', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS503', 'name': 'Software Engineering', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS504', 'name': 'Microprocessors', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS505', 'name': 'Algorithms Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'KCS506', 'name': 'Computer Networks Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            6: [
+                {'code': 'KCS601', 'name': 'Compiler Design', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS602', 'name': 'Web Technologies', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS603', 'name': 'Artificial Intelligence', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS604', 'name': 'Python Programming', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS605', 'name': 'Web Technologies Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'KCS606', 'name': 'Python Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            7: [
+                {'code': 'KCS701', 'name': 'Machine Learning', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS702', 'name': 'Cloud Computing', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS703', 'name': 'Information Security', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCSPE01', 'name': 'Elective-I', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS704', 'name': 'Machine Learning Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            8: [
+                {'code': 'KCS801', 'name': 'Big Data Analytics', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS802', 'name': 'Blockchain Technology', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCSPE02', 'name': 'Elective-II', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCSPE03', 'name': 'Elective-III', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'KCS803', 'name': 'Major Project', 'credits': 4, 'lectures': 2, 'is_lab': True, 'lab_duration': 4},
+            ],
         }
 
-        # BCA Subjects
+        # BCA Subjects (All 6 Semesters)
         BCA_SUBJECTS = {
             1: [
                 {'code': 'BCA101', 'name': 'Computer Fundamentals', 'credits': 4, 'lectures': 4, 'is_lab': False},
                 {'code': 'BCA102', 'name': 'Programming in C', 'credits': 4, 'lectures': 3, 'is_lab': False},
                 {'code': 'BCA103', 'name': 'Digital Electronics', 'credits': 3, 'lectures': 3, 'is_lab': False},
-                {'code': 'BCA104', 'name': 'C Programming Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'BCA104', 'name': 'Mathematics-I', 'credits': 4, 'lectures': 4, 'is_lab': False},
+                {'code': 'BCA105', 'name': 'C Programming Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            2: [
+                {'code': 'BCA201', 'name': 'Data Structures', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA202', 'name': 'Database Management', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA203', 'name': 'Web Technologies', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA204', 'name': 'Mathematics-II', 'credits': 4, 'lectures': 4, 'is_lab': False},
+                {'code': 'BCA205', 'name': 'Database Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'BCA206', 'name': 'Web Technologies Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            3: [
+                {'code': 'BCA301', 'name': 'Object Oriented Programming', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA302', 'name': 'Operating Systems', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA303', 'name': 'Computer Networks', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA304', 'name': 'Discrete Mathematics', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA305', 'name': 'OOP Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            4: [
+                {'code': 'BCA401', 'name': 'Software Engineering', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA402', 'name': 'Java Programming', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA403', 'name': 'Computer Graphics', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA404', 'name': 'Numerical Methods', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA405', 'name': 'Java Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+                {'code': 'BCA406', 'name': 'Graphics Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            5: [
+                {'code': 'BCA501', 'name': 'Python Programming', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA502', 'name': 'Cloud Computing', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA503', 'name': 'Mobile Application Development', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA504', 'name': 'Cyber Security', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA505', 'name': 'Python Lab', 'credits': 2, 'lectures': 2, 'is_lab': True, 'lab_duration': 2},
+            ],
+            6: [
+                {'code': 'BCA601', 'name': 'Artificial Intelligence', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA602', 'name': 'Machine Learning', 'credits': 4, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA603', 'name': 'E-Commerce', 'credits': 3, 'lectures': 3, 'is_lab': False},
+                {'code': 'BCA604', 'name': 'Project Work', 'credits': 4, 'lectures': 2, 'is_lab': True, 'lab_duration': 4},
             ],
         }
 
