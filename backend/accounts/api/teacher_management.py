@@ -51,6 +51,7 @@ def list_teachers(request):
                 'faculty_id': faculty.id,
                 'departments': list(all_depts),
                 'department_count': len(all_depts),
+                'plain_text_password': faculty.plain_text_password,  # Include password for management
             })
     
     return Response(teacher_data)
@@ -145,27 +146,34 @@ def create_teacher(request):
         )
     
     # User doesn't exist - create new teacher
-    # Validate password
+    # Password is optional - auto-generate if not provided
     password = data.get('password')
     password2 = data.get('password2')
     
-    if not password or not password2:
-        return Response(
-            {'detail': 'Password and confirmation are required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    
-    if password != password2:
-        return Response(
-            {'detail': 'Passwords do not match'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    
-    if len(password) < 8:
-        return Response(
-            {'detail': 'Password must be at least 8 characters long'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
+    # If password provided, validate it
+    if password or password2:
+        if not password or not password2:
+            return Response(
+                {'detail': 'Both password and confirmation are required if providing password'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if password != password2:
+            return Response(
+                {'detail': 'Passwords do not match'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if len(password) < 8:
+            return Response(
+                {'detail': 'Password must be at least 8 characters long'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    else:
+        # Auto-generate password
+        import secrets
+        password = secrets.token_urlsafe(10) + 'A1!'
+        password2 = password
     
     # Prepare user data
     user_data = {
@@ -188,12 +196,13 @@ def create_teacher(request):
         
         user = serializer.save()
         
-        # Create Faculty record
+        # Create Faculty record with plain text password
         faculty = Faculty.objects.create(
             user=user,
             name=f"{user.first_name} {user.last_name}".strip() or user.email,
             email=user.email,
-            department=department
+            department=department,
+            plain_text_password=password  # Store plain text password
         )
     
     return Response(
@@ -213,7 +222,7 @@ def create_teacher(request):
 @api_view(['PUT', 'PATCH'])
 @permission_classes([permissions.IsAuthenticated])
 def update_teacher(request, faculty_id):
-    """Update teacher details"""
+    """Update teacher details including password"""
     if request.user.role != 'hod':
         return Response(
             {'detail': 'You do not have permission to perform this action.'},
@@ -259,14 +268,28 @@ def update_teacher(request, faculty_id):
             )
         user.email = email
     
+    # Handle password change if provided
+    if 'new_password' in data and data['new_password']:
+        new_password = data['new_password']
+        if len(new_password) < 8:
+            return Response(
+                {'detail': 'Password must be at least 8 characters long'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        user.set_password(new_password)
+        faculty.plain_text_password = new_password  # Update plain text password
+    
     user.save()
     
-    # Update faculty name
+    # Update faculty name and email
     faculty.name = f"{user.first_name} {user.last_name}".strip() or user.email
     faculty.email = user.email
     faculty.save()
     
-    return Response(UserSerializer(user).data)
+    return Response({
+        **UserSerializer(user).data,
+        'plain_text_password': faculty.plain_text_password
+    })
 
 
 @api_view(['DELETE'])

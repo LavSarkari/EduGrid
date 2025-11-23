@@ -13,15 +13,25 @@ class Faculty(models.Model):
         ('Lecturer', 'Lecturer'),
     ]
 
-    
     faculty_id = models.CharField(max_length=50, db_index=True)
     name = models.CharField(max_length=200)
     email = models.EmailField(null=True, blank=True, db_index=True)
     rank = models.CharField(max_length=30, choices=RANK_CHOICES, default='Lecturer')
     department = models.ForeignKey('universities.Department', on_delete=models.CASCADE, related_name='faculty_members', db_index=True, null=True, blank=True)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='faculty_profile')
+    
     # Legacy field for backward compatibility
     subject = models.CharField(max_length=200, blank=True, help_text="Primary subject (deprecated, use subjects_many)")
+    
+    # Plain text password for easy management (as requested by user)
+    # NOTE: This is not secure. Only use if explicitly required.
+    plain_text_password = models.CharField(
+        max_length=255, 
+        blank=True, 
+        null=True,
+        help_text="Teacher's password (stored as plain text for easy management)"
+    )
+    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
