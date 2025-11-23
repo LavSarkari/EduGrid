@@ -1,19 +1,77 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { authAPI } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [error, setError] = useState<string>("");
+  const [loading, setLoading] = useState(false);
+  const roleOptions = useMemo(
+    () => [
+      {
+        value: "university_admin",
+        label: "University Admin",
+        description: "Manage courses, departments & HoDs",
+      },
+      {
+        value: "hod",
+        label: "HoD",
+        description: "Department setup & timetable control",
+      },
+      {
+        value: "teacher",
+        label: "Teacher",
+        description: "View assigned classes & schedules",
+      },
+    ],
+    []
+  );
+  const [selectedRole, setSelectedRole] = useState<string>("university_admin");
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const email = String(form.get("email") || "");
-    const role = String(form.get("role") || "teacher");
-    if (role === "admin") {
-      router.push(`/admin/dashboard?user=${encodeURIComponent(email)}`);
-    } else {
-      router.push(`/teacher/dashboard?user=${encodeURIComponent(email)}`);
+    setError("");
+    setLoading(true);
+
+    try {
+      const form = new FormData(e.currentTarget);
+      const email = String(form.get("email") || "");
+      const password = String(form.get("password") || "");
+
+      // Call backend API
+      const response = await authAPI.login(email, password);
+      
+      // Validate selected role matches user's actual role
+      const userRole = response.user.role;
+      const selectedRoleValue = selectedRole;
+      
+      if (userRole !== selectedRoleValue) {
+        setError(`You selected "${roleOptions.find(r => r.value === selectedRoleValue)?.label}" but your account is "${roleOptions.find(r => r.value === userRole)?.label || userRole}". Please select the correct role.`);
+        setLoading(false);
+        return;
+      }
+      
+      // Redirect based on role
+      if (userRole === "university_admin") {
+        router.push("/university-admin/dashboard");
+      } else if (userRole === "hod") {
+        // Check if onboarding is completed
+        if (!response.user.onboarding_completed) {
+          router.push("/hod/onboarding");
+        } else {
+          router.push("/hod/dashboard");
+        }
+      } else if (userRole === "teacher") {
+        router.push(`/teacher/dashboard?user=${encodeURIComponent(email)}`);
+      } else {
+        // Fallback to admin (legacy)
+        router.push(`/admin/dashboard?user=${encodeURIComponent(email)}`);
+      }
+    } catch (err: any) {
+      setError(err.message || "Login failed. Please check your credentials.");
+      setLoading(false);
     }
   }
   return (
@@ -27,6 +85,24 @@ export default function LoginPage() {
           <div className="card-content space-y-4">
             <form className="space-y-4" onSubmit={onSubmit}>
               <div className="input-group text-left">
+                <select
+                  id="role"
+                  name="role"
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  className="input"
+                  required
+                >
+                  {roleOptions.map((role) => (
+                    <option key={role.value} value={role.value}>
+                      {role.label}
+                    </option>
+                  ))}
+                </select>
+                <label htmlFor="role" className="user-label">Select your role</label>
+              </div>
+
+              <div className="input-group text-left">
                 <input id="email" name="email" type="email" required className="input" />
                 <label htmlFor="email" className="user-label">Username / Email</label>
               </div>
@@ -34,20 +110,18 @@ export default function LoginPage() {
                 <input id="password" name="password" type="password" required className="input" />
                 <label htmlFor="password" className="user-label">Password</label>
               </div>
-              <div className="text-left">
-                <label className="text-sm font-medium text-foreground">Login as</label>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 cursor-pointer hover:bg-gray-50">
-                    <input type="radio" name="role" value="teacher" defaultChecked className="accent-primary" />
-                    <span className="text-sm">Teacher</span>
-                  </label>
-                  <label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 cursor-pointer hover:bg-gray-50">
-                    <input type="radio" name="role" value="admin" className="accent-primary" />
-                    <span className="text-sm">Admin / HoD</span>
-                  </label>
+              {error && (
+                <div className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">
+                  {error}
                 </div>
-              </div>
-              <button className="btn-primary w-full" type="submit">Login</button>
+              )}
+              <button 
+                className="btn-primary w-full" 
+                type="submit"
+                disabled={loading}
+              >
+                {loading ? "Logging in..." : "Login"}
+              </button>
             </form>
             <div className="text-center">
               <Link href="#" className="text-sm text-muted hover:underline">Forgot password?</Link>
