@@ -63,6 +63,23 @@ export default function HoDManagementPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
+
+    // Validate password fields
+    if (!formData.password || !formData.password2) {
+      setFormError("Password and confirmation are required");
+      return;
+    }
+
+    if (formData.password !== formData.password2) {
+      setFormError("Passwords do not match");
+      return;
+    }
+
+    if (formData.password.length < 8) {
+      setFormError("Password must be at least 8 characters long");
+      return;
+    }
+
     try {
       const payload: any = {
         email: formData.email,
@@ -83,6 +100,8 @@ export default function HoDManagementPage() {
       if (resp && (resp as any).initial_password) {
         const pwd = (resp as any).initial_password;
         alert(`HoD created successfully. Initial password: ${pwd}\nPlease share this with the user and advise them to change it on first login.`);
+      } else {
+        alert(`HoD created successfully!\n\nLogin Credentials:\nEmail: ${formData.email}\nPassword: ${formData.password}\n\nPlease share these credentials with the HOD.`);
       }
       setShowCreateModal(false);
       resetForm();
@@ -310,31 +329,43 @@ export default function HoDManagementPage() {
               {!editingHod && (
                 <>
                   <div>
-                    <label className="text-sm font-medium">Username</label>
+                    <label className="text-sm font-medium">Username *</label>
                     <input
                       type="text"
                       className="input w-full mt-1"
                       value={formData.username}
                       onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                      required
                     />
+                    <p className="text-xs text-gray-500 mt-1">Username for login</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium">Password (optional)</label>
+                    <label className="text-sm font-medium">Password *</label>
                     <input
                       type="password"
                       className="input w-full mt-1"
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      required
+                      minLength={8}
                     />
+                    <p className="text-xs text-gray-500 mt-1">Minimum 8 characters</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium">Confirm Password (optional)</label>
+                    <label className="text-sm font-medium">Confirm Password *</label>
                     <input
                       type="password"
                       className="input w-full mt-1"
                       value={formData.password2}
                       onChange={(e) => setFormData({ ...formData, password2: e.target.value })}
+                      required
+                      minLength={8}
                     />
+                  </div>
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                    <p className="text-sm text-blue-700">
+                      ℹ️ <strong>University:</strong> Automatically assigned from your university
+                    </p>
                   </div>
                 </>
               )}
