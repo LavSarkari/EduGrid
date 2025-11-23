@@ -1,0 +1,323 @@
+"""
+API endpoints for HOD to manage teachers/faculty
+"""
+from rest_framework import status, permissions
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from universities.models import Department
+from faculty.models import Faculty
+from accounts.serializers import UserSerializer, UserCreateSerializer
+import logging
+
+logger = logging.getLogger(__name__)
+
+User = get_user_model()
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def list_teachers(request):
+    """List all teachers in HOD's department"""
+    if request.user.role != 'hod':
+        return Response(
+            {'detail': 'You do not have permission to perform this action.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        # Get HOD's department
+        department = Department.objects.get(hod=request.user)
+    except Department.DoesNotExist:
+        return Response(
+            {'detail': 'No department assigned. Please contact administrator.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Get all faculty in this department
+    faculty_in_dept = Faculty.objects.filter(
+        department=department
+    ).select_related('user', 'department')
+    
+    teacher_data = []
+    for faculty in faculty_in_dept:
+        if faculty.user and faculty.user.role == 'teacher':
+            # Check if this teacher is in multiple departments
+            all_depts = Faculty.objects.filter(user=faculty.user).values_list('department__name', flat=True)
+            
+            teacher_data.append({
+                **UserSerializer(faculty.user).data,
+                'faculty_id': faculty.id,
+                'departments': list(all_depts),
+                'department_count': len(all_depts),
+            })
+    
+    return Response(teacher_data)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def create_teacher(request):
+    """
+    Create a new teacher or assign existing teacher to this department
+    
+    Logic:
+    1. Check if user with email already exists
+    2. If exists and is a teacher:
+       - Check if already in this department
+       - If not, create new Faculty record for this department
+       - Return success with "added to department" message
+    3. If doesn't exist:
+       - Create new User with role='teacher'
+       - Create Faculty record linked to this department
+       - Auto-assign university and department from HOD
+    """
+    if request.user.role != 'hod':
+        return Response(
+            {'detail': 'You do not have permission to perform this action.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        department = Department.objects.get(hod=request.user)
+    except Department.DoesNotExist:
+        return Response(
+            {'detail': 'No department assigned. Please contact administrator.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    data = request.data.copy()
+    
+    # Validate required fields
+    email = data.get('email', '').strip().lower()
+    if not email:
+        return Response(
+            {'detail': 'Email is required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Check if user already exists
+    existing_user = User.objects.filter(email=email).first()
+    
+    if existing_user:
+        # User exists - check if teacher and add to department
+        if existing_user.role != 'teacher':
+            return Response(
+                {'detail': f'A user with this email already exists with role: {existing_user.role}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Check if already in this department
+        existing_faculty = Faculty.objects.filter(
+            user=existing_user,
+            department=department
+        ).first()
+        
+        if existing_faculty:
+            return Response(
+                {
+                    'detail': 'This teacher is already assigned to your department',
+                    'faculty_id': existing_faculty.id,
+                    'existing': True
+                },
+                status=status.HTTP_200_OK
+            )
+        
+        # Create new Faculty record for this department
+        with transaction.atomic():
+            new_faculty = Faculty.objects.create(
+                user=existing_user,
+                name=existing_user.get_full_name() or existing_user.email,
+                email=existing_user.email,
+                department=department
+            )
+        
+        return Response(
+            {
+                'detail': f'Teacher added to your department successfully',
+                'faculty_id': new_faculty.id,
+                'user': UserSerializer(existing_user).data,
+                'added_to_department': True,
+                'existing_teacher': True
+            },
+            status=status.HTTP_200_OK
+        )
+    
+    # User doesn't exist - create new teacher
+    # Validate password
+    password = data.get('password')
+    password2 = data.get('password2')
+    
+    if not password or not password2:
+        return Response(
+            {'detail': 'Password and confirmation are required'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    if password != password2:
+        return Response(
+            {'detail': 'Passwords do not match'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    if len(password) < 8:
+        return Response(
+            {'detail': 'Password must be at least 8 characters long'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # Prepare user data
+    user_data = {
+        'email': email,
+        'username': data.get('username') or email.split('@')[0],
+        'password': password,
+        'password2': password2,
+        'first_name': data.get('first_name', ''),
+        'last_name': data.get('last_name', ''),
+        'role': 'teacher',
+        'university_id': request.user.university.id,  # Auto-assign from HOD
+    }
+    
+    # Create user and faculty record in transaction
+    with transaction.atomic():
+        # Create user
+        serializer = UserCreateSerializer(data=user_data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        user = serializer.save()
+        
+        # Create Faculty record
+        faculty = Faculty.objects.create(
+            user=user,
+            name=f"{user.first_name} {user.last_name}".strip() or user.email,
+            email=user.email,
+            department=department
+        )
+    
+    return Response(
+        {
+            'detail': 'Teacher created successfully',
+            'faculty_id': faculty.id,
+            'user': UserSerializer(user).data,
+            'credentials': {
+                'email': email,
+                'password': password
+            }
+        },
+        status=status.HTTP_201_CREATED
+    )
+
+
+@api_view(['PUT', 'PATCH'])
+@permission_classes([permissions.IsAuthenticated])
+def update_teacher(request, faculty_id):
+    """Update teacher details"""
+    if request.user.role != 'hod':
+        return Response(
+            {'detail': 'You do not have permission to perform this action.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        department = Department.objects.get(hod=request.user)
+    except Department.DoesNotExist:
+        return Response(
+            {'detail': 'No department assigned'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        faculty = Faculty.objects.get(id=faculty_id, department=department)
+    except Faculty.DoesNotExist:
+        return Response(
+            {'detail': 'Teacher not found in your department'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    if not faculty.user:
+        return Response(
+            {'detail': 'No user account linked to this faculty'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    data = request.data.copy()
+    
+    # Update user fields
+    user = faculty.user
+    if 'first_name' in data:
+        user.first_name = data['first_name']
+    if 'last_name' in data:
+        user.last_name = data['last_name']
+    if 'email' in data:
+        email = data['email'].strip().lower()
+        if User.objects.filter(email=email).exclude(id=user.id).exists():
+            return Response(
+                {'detail': 'Email already in use'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        user.email = email
+    
+    user.save()
+    
+    # Update faculty name
+    faculty.name = f"{user.first_name} {user.last_name}".strip() or user.email
+    faculty.email = user.email
+    faculty.save()
+    
+    return Response(UserSerializer(user).data)
+
+
+@api_view(['DELETE'])
+@permission_classes([permissions.IsAuthenticated])
+def remove_teacher_from_department(request, faculty_id):
+    """
+    Remove teacher from this department only
+    If teacher is in other departments, just remove from this one
+    If this is the only department, deactivate user account
+    """
+    if request.user.role != 'hod':
+        return Response(
+            {'detail': 'You do not have permission to perform this action.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        department = Department.objects.get(hod=request.user)
+    except Department.DoesNotExist:
+        return Response(
+            {'detail': 'No department assigned'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        faculty = Faculty.objects.get(id=faculty_id, department=department)
+    except Faculty.DoesNotExist:
+        return Response(
+            {'detail': 'Teacher not found in your department'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    user = faculty.user
+    
+    # Check if teacher is in other departments
+    other_depts_count = Faculty.objects.filter(user=user).exclude(id=faculty_id).count()
+    
+    if other_depts_count > 0:
+        # Teacher is in other departments, just delete this Faculty record
+        faculty.delete()
+        return Response({
+            'detail': 'Teacher removed from your department. They are still active in other departments.',
+            'still_active': True
+        })
+    else:
+        # This is the only department, deactivate user
+        faculty.delete()
+        if user:
+            user.is_active = False
+            user.save()
+        return Response({
+            'detail': 'Teacher removed and account deactivated',
+            'still_active': False
+        })
