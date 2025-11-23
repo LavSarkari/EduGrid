@@ -8,8 +8,47 @@ from rest_framework.permissions import IsAuthenticated
 
 from batches.models import Batch
 from .enhanced_generator import EnhancedTimetableGenerator
+from .conflict_detector import validate_before_generation
 from .serializers import TimetableSerializer, TimetableCellSerializer
 from .models import Timetable
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def check_generation_conflicts(request):
+    """
+    Check for conflicts before generating timetable
+    Implements 40% threshold rule
+    """
+    try:
+        batch_id = request.data.get('batch_id')
+        semester = request.data.get('semester')
+        config = request.data.get('config', {})
+        
+        if not batch_id or not semester:
+            return Response(
+                {'error': 'batch_id and semester are required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            batch = Batch.objects.get(id=batch_id)
+        except Batch.DoesNotExist:
+            return Response(
+                {'error': 'Batch not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Run validation
+        validation_report = validate_before_generation(batch, semester, config)
+        
+        return Response(validation_report, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 
 @api_view(['POST'])

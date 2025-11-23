@@ -6,6 +6,7 @@ from .excel_export import export_timetable_excel_view
 urlpatterns = [
     # Multi-timetable generation
     path('generate-alternatives/', views.generate_multiple_timetables, name='generate-multiple-timetables'),
+    path('check-conflicts/', views.check_generation_conflicts, name='check-conflicts'), # Added conflict check endpoint
     path('<int:timetable_id>/approve/', views.approve_timetable_alternative, name='approve-timetable'),
     path('<int:timetable_id>/analytics/', views.get_timetable_analytics, name='timetable-analytics'),
     
