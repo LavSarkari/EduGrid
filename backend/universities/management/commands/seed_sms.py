@@ -38,13 +38,50 @@ class Command(BaseCommand):
             ],
         }
 
-        # Teachers
+        # Teachers (35 total for full coverage)
         TEACHERS = [
+            # CSE Department (12 teachers)
             {'name': 'Dr. Rajesh Kumar', 'email': 'rajesh.kumar@smslucknow.ac.in', 'rank': 'Professor', 'dept': 'CSE'},
             {'name': 'Dr. Priya Sharma', 'email': 'priya.sharma@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'CSE'},
             {'name': 'Prof. Amit Singh', 'email': 'amit.singh@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'CSE'},
+            {'name': 'Dr. Sneha Verma', 'email': 'sneha.verma@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'CSE'},
+            {'name': 'Prof. Rahul Gupta', 'email': 'rahul.gupta@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'CSE'},
+            {'name': 'Dr. Anita Yadav', 'email': 'anita.yadav@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'CSE'},
+            {'name': 'Prof. Vikram Malhotra', 'email': 'vikram.m@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'CSE'},
+            {'name': 'Dr. Kavita Jain', 'email': 'kavita.jain@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'CSE'},
+            {'name': 'Prof. Suresh Tiwari', 'email': 'suresh.tiwari@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'CSE'},
+            {'name': 'Dr. Pooja Saxena', 'email': 'pooja.saxena@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'CSE'},
+            {'name': 'Prof. Arun Pandey', 'email': 'arun.pandey@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'CSE'},
+            {'name': 'Dr. Ritu Agarwal', 'email': 'ritu.agarwal@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'CSE'},
+            
+            # ECE Department (8 teachers)
+            {'name': 'Dr. Vijay Mishra', 'email': 'vijay.mishra@smslucknow.ac.in', 'rank': 'Professor', 'dept': 'ECE'},
+            {'name': 'Prof. Neha Tiwari', 'email': 'neha.tiwari@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'ECE'},
+            {'name': 'Dr. Sanjay Dubey', 'email': 'sanjay.dubey@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'ECE'},
+            {'name': 'Prof. Anjali Srivastava', 'email': 'anjali.s@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ECE'},
+            {'name': 'Dr. Manish Rao', 'email': 'manish.rao@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'ECE'},
+            {'name': 'Prof. Sakshi Chaudhary', 'email': 'sakshi.c@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ECE'},
+            {'name': 'Dr. Nitin Verma', 'email': 'nitin.verma@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'ECE'},
+            {'name': 'Prof. Divya Rajput', 'email': 'divya.rajput@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ECE'},
+            
+            # ME Department (8 teachers)
+            {'name': 'Dr. Deepak Pandey', 'email': 'deepak.pandey@smslucknow.ac.in', 'rank': 'Professor', 'dept': 'ME'},
+            {'name': 'Prof. Kavita Srivastava', 'email': 'kavita.sri@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'ME'},
+            {'name': 'Dr. Ramesh Thakur', 'email': 'ramesh.thakur@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'ME'},
+            {'name': 'Prof. Geeta Mishra', 'email': 'geeta.mishra@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ME'},
+            {'name': 'Dr. Prakash Joshi', 'email': 'prakash.joshi@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'ME'},
+            {'name': 'Prof. Swati Tripathi', 'email': 'swati.tripathi@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ME'},
+            {'name': 'Dr. Ashish Kumar', 'email': 'ashish.kumar@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'ME'},
+            {'name': 'Prof. Rekha Dwivedi', 'email': 'rekha.d@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'ME'},
+            
+            # BCA Department (7 teachers)
             {'name': 'Prof. Sunita Patel', 'email': 'sunita.patel@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'BCA'},
             {'name': 'Dr. Manoj Tripathi', 'email': 'manoj.tripathi@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'BCA'},
+            {'name': 'Prof. Anjali Mishra', 'email': 'anjali.mishra@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'BCA'},
+            {'name': 'Dr. Vikas Sharma', 'email': 'vikas.sharma@smslucknow.ac.in', 'rank': 'Associate Professor', 'dept': 'BCA'},
+            {'name': 'Prof. Nisha Gupta', 'email': 'nisha.gupta@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'BCA'},
+            {'name': 'Dr. Saurabh Singh', 'email': 'saurabh.singh@smslucknow.ac.in', 'rank': 'Assistant Professor', 'dept': 'BCA'},
+            {'name': 'Prof. Priyanka Yadav', 'email': 'priyanka.yadav@smslucknow.ac.in', 'rank': 'Lecturer', 'dept': 'BCA'},
         ]
 
         FIRST_NAMES = ['Aarav', 'Vivaan', 'Aditya', 'Ananya', 'Diya', 'Saanvi']
@@ -108,6 +145,8 @@ class Command(BaseCommand):
 
                 # 4. Departments
                 self.stdout.write("\n🏢 Creating Departments...")
+                
+                # CSE Department
                 cse_hod, created = User.objects.get_or_create(
                     email='hod.cse@smslucknow.ac.in',
                     defaults={
@@ -130,6 +169,53 @@ class Command(BaseCommand):
                 )
                 self.stdout.write(f"   ✓ CSE")
 
+                # ECE Department
+                ece_hod, created = User.objects.get_or_create(
+                    email='hod.ece@smslucknow.ac.in',
+                    defaults={
+                        'username': 'hod_ece',
+                        'role': 'hod',
+                        'first_name': 'Dr. Suresh',
+                        'last_name': 'Chandra',
+                        'university': university,
+                        'course': btech
+                    }
+                )
+                if created:
+                    ece_hod.set_password('hod123')
+                    ece_hod.save()
+
+                ece_dept, _ = Department.objects.get_or_create(
+                    code='ECE',
+                    university=university,
+                    defaults={'name': 'Electronics & Communication Engineering', 'course': btech, 'hod': ece_hod}
+                )
+                self.stdout.write(f"   ✓ ECE")
+
+                # ME Department
+                me_hod, created = User.objects.get_or_create(
+                    email='hod.me@smslucknow.ac.in',
+                    defaults={
+                        'username': 'hod_me',
+                        'role': 'hod',
+                        'first_name': 'Dr. Ashok',
+                        'last_name': 'Kumar',
+                        'university': university,
+                        'course': btech
+                    }
+                )
+                if created:
+                    me_hod.set_password('hod123')
+                    me_hod.save()
+
+                me_dept, _ = Department.objects.get_or_create(
+                    code='ME',
+                    university=university,
+                    defaults={'name': 'Mechanical Engineering', 'course': btech, 'hod': me_hod}
+                )
+                self.stdout.write(f"   ✓ ME")
+
+                # BCA Department
                 bca_hod, created = User.objects.get_or_create(
                     email='hod.bca@smslucknow.ac.in',
                     defaults={
@@ -151,6 +237,14 @@ class Command(BaseCommand):
                     defaults={'name': 'Computer Applications', 'course': bca, 'hod': bca_hod}
                 )
                 self.stdout.write(f"   ✓ BCA")
+
+                # Store departments in dict for easy access
+                departments = {
+                    'CSE': cse_dept,
+                    'ECE': ece_dept,
+                    'ME': me_dept,
+                    'BCA': bca_dept
+                }
 
                 # 5. Rooms
                 self.stdout.write("\n🏫 Creating Rooms...")
@@ -193,7 +287,7 @@ class Command(BaseCommand):
                         user.set_password('teacher123')
                         user.save()
 
-                    dept = cse_dept if t['dept'] == 'CSE' else bca_dept
+                    dept = departments[t['dept']]
                     Faculty.objects.get_or_create(
                         user=user,
                         department=dept,
@@ -205,7 +299,7 @@ class Command(BaseCommand):
                             'plain_text_password': 'teacher123'
                         }
                     )
-                    self.stdout.write(f"   ✓ {t['name']}")
+                    self.stdout.write(f"   ✓ {t['name']} ({t['dept']})")
 
                 # 7. Subjects
                 self.stdout.write("\n📖 Creating Subjects...")
