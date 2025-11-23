@@ -20,7 +20,7 @@ from timetables.models import Timetable, TimetableCell
 from batches.models import Batch
 from subjects.models import Subject
 from rooms.models import Room
-from departments.models import Department
+from universities.models import Department
 
 User = get_user_model()
 
