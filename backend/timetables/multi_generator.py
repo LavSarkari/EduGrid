@@ -1,5 +1,5 @@
 """
-Multi-Timetable Generator for creating timetables
+Multi-Timetable Generator for creating multiple alternative timetables
 """
 from .priority_queue_generator import PriorityQueueGenerator
 from .greedy_generator import GreedyGenerator
@@ -9,7 +9,7 @@ from .serializers import TimetableSerializer
 
 class MultiTimetableGenerator:
     """
-    Generates timetables using Priority Queue algorithm
+    Generates multiple alternative timetables for comparison
     """
     
     def __init__(self, batch, semester, owner, special_classes=None, config=None):
@@ -21,62 +21,74 @@ class MultiTimetableGenerator:
         self.generated_timetables = []
     
     def generate_alternatives(self, num_alternatives=4):
-        """
-        Generate ONE perfect timetable using Priority Queue algorithm
-        (num_alternatives parameter kept for API compatibility but generates only 1)
-        """
         self.generated_timetables = []
         
-        print(f"\n🔄 Generating timetable using Priority Queue algorithm...")
+        # Define strategies for each alternative
+        strategies = [
+            (PriorityQueueGenerator, "Priority Queue (Base)", False),
+            (BacktrackingGenerator, "Backtracking (High Accuracy)", True),
+            (GreedyGenerator, "Greedy (Fast)", True),
+            (PriorityQueueGenerator, "Priority Queue (Randomized)", True)
+        ]
         
-        # Configuration
-        gen_config = {
-            'batch_ids': [self.batch.id],
-            'semester': self.semester,
-            'working_days': self.config.get('working_days', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
-            'lectures_per_day': self.config.get('lectures_per_day', 7),
-        }
+        # Limit to requested number
+        strategies = strategies[:num_alternatives]
         
-        # Create generator instance
-        generator = PriorityQueueGenerator(
-            config=gen_config,
-            owner=self.owner,
-            randomize=False  # Deterministic for best results
-        )
-        
-        try:
-            # Generate the timetable
-            print(f"   Executing Priority Queue algorithm with all constraints...")
-            result = generator.generate()
-            
-            if result['success']:
-                # Fetch the generated timetable object
-                from .models import Timetable
-                timetable_id = result['timetables'][0]
-                timetable = Timetable.objects.get(id=timetable_id)
+        for i, (GenClass, strategy_name, randomize) in enumerate(strategies):
+            try:
+                print(f"\n🔄 Attempting to generate alternative {i+1} ({strategy_name})...")
                 
-                # Update title
-                timetable.title = f"{self.batch.code} - Timetable"
-                timetable.save()
+                # Configuration
+                gen_config = {
+                    'batch_ids': [self.batch.id],
+                    'semester': self.semester,
+                    'working_days': self.config.get('working_days', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
+                    'lectures_per_day': self.config.get('lectures_per_day', 7),
+                }
                 
-                self.generated_timetables.append(timetable)
-                print(f"   ✅ Timetable generated successfully ({result['fulfillment_percentage']:.1f}% constraints satisfied)")
-            else:
-                print(f"   ⚠️  Generation failed: {result.get('error_type')}")
+                # Create generator instance
+                generator = GenClass(
+                    config=gen_config,
+                    owner=self.owner,
+                    randomize=randomize
+                )
                 
-        except Exception as e:
-            import traceback
-            print(f"   ❌ Error during generation:")
-            traceback.print_exc()
+                # Generate
+                print(f"   Generating alternative {i+1}...")
+                result = generator.generate()
+                
+                if result['success']:
+                    # Fetch the generated timetable object
+                    from .models import Timetable
+                    timetable_id = result['timetables'][0]
+                    timetable = Timetable.objects.get(id=timetable_id)
+                    
+                    # Update title to reflect strategy
+                    timetable.title = f"{self.batch.code} - {strategy_name}"
+                    timetable.save()
+                    
+                    self.generated_timetables.append(timetable)
+                    print(f"   ✓ Alternative {i+1}: Success ({result['fulfillment_percentage']:.1f}%)")
+                else:
+                    print(f"   ⚠️  Alternative {i+1}: Generation failed - {result.get('error_type')}")
+                    
+            except Exception as e:
+                import traceback
+                print(f"   ❌ Error generating alternative {i+1}:")
+                traceback.print_exc()
+                continue
         
         return self.generated_timetables
 
     def get_comparison_data(self):
         """
-        Get metrics for generated timetable
+        Get comparison metrics for all generated alternatives
         
         Returns:
-            Dictionary with timetable data and metrics
+            Dictionary with comparison data including:
+            - alternatives: List of alternatives with their metrics
+            - metrics_comparison: Side-by-side metric comparison
+            - recommendations: Which alternative is best for what criteria
         """
         if not self.generated_timetables:
             return {
@@ -89,7 +101,7 @@ class MultiTimetableGenerator:
         alternatives_data = []
         for idx, timetable in enumerate(self.generated_timetables, 1):
             # Calculate basic metrics
-            cells_count = timetable.cells.count() if hasattr(timetable.cells, 'count') else 0
+            cells_count = timetable.cells.count() if hasattr(timetable.cells,  'count') else 0
             
             # Get conflict count if available
             conflict_count = 0
@@ -99,8 +111,8 @@ class MultiTimetableGenerator:
             except:
                 pass
             
-            # Calculate quality score
-            quality_score = 100 - (conflict_count * 10)
+            # Calculate quality score (simplified)
+            quality_score = 100 - (conflict_count * 10)  # Deduct 10 points per conflict
             quality_score = max(0, min(100, quality_score))
             
             alternatives_data.append({
@@ -112,30 +124,33 @@ class MultiTimetableGenerator:
                 'cells_count': cells_count,
                 'status': timetable.status,
                 'created_at': timetable.created_at.isoformat() if hasattr(timetable, 'created_at') else None,
+                # New metric fields with safe defaults (computed elsewhere if available)
                 'workload_balance': getattr(timetable, 'workload_balance', 0.0),
                 'constraint_satisfaction_rate': getattr(timetable, 'constraint_satisfaction_rate', 0.0),
                 'room_utilization_percentage': getattr(timetable, 'room_utilization_percentage', 0.0),
                 'avg_gaps_per_day': getattr(timetable, 'avg_gaps_per_day', 0.0),
             })
         
-        # Metrics comparison
+        # Metrics comparison (simplified)
         metrics_comparison = {
             'average_quality': sum(alt['quality_score'] for alt in alternatives_data) / len(alternatives_data) if alternatives_data else 0,
             'best_quality': max((alt['quality_score'] for alt in alternatives_data), default=0),
             'total_conflicts': sum(alt['conflict_count'] for alt in alternatives_data),
         }
         
-        # Recommendations
+        # Recommendations (structured)
         recommendations = []
         if alternatives_data:
+            # Best overall recommendation
             best_quality = max(alternatives_data, key=lambda x: x['quality_score'])
             recommendations.append({
                 'type': 'best_overall',
                 'alternative': best_quality['alternative_number'],
-                'reason': f"Quality score: {best_quality['quality_score']}",
+                'reason': f"Highest quality score ({best_quality['quality_score']})",
                 'timetable_id': best_quality['timetable_id']
             })
 
+            # Zero conflicts recommendation
             min_conflicts = min(alternatives_data, key=lambda x: x['conflict_count'])
             if min_conflicts['conflict_count'] == 0:
                 recommendations.append({
@@ -144,6 +159,7 @@ class MultiTimetableGenerator:
                     'reason': "Zero conflicts",
                     'timetable_id': min_conflicts['timetable_id']
                 })
+
         
         return {
             'alternatives': alternatives_data,
