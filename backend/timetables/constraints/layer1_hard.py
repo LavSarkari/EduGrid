@@ -191,14 +191,14 @@ class NoDuplicateCoreSubjectsConstraint(Constraint):
         department = context.get('department')
         current_assignments = context.get('current_assignments', [])
         
-        if not subject or subject.is_elective:
+        if not subject or getattr(subject, 'is_elective', False):
             return True  # Elective, doesn't apply
         
         # Check if another core subject from same semester/dept is scheduled
         for assignment in current_assignments:
             other_subject = assignment.get('subject')
             if (other_subject and 
-                not other_subject.is_elective and
+                not getattr(other_subject, 'is_elective', False) and
                 other_subject != subject and
                 assignment.get('day') == day and
                 assignment.get('period') == period and

@@ -24,11 +24,12 @@ class MultiTimetableGenerator:
         self.generated_timetables = []
         
         # Define strategies for each alternative
+        # User requested "ye wali algo" (this algo) for all, so we use PriorityQueueGenerator for all
         strategies = [
-            (PriorityQueueGenerator, "Priority Queue (Base)", False),
-            (BacktrackingGenerator, "Backtracking (High Accuracy)", True),
-            (GreedyGenerator, "Greedy (Fast)", True),
-            (PriorityQueueGenerator, "Priority Queue (Randomized)", True)
+            (PriorityQueueGenerator, "Priority Queue (Optimized)", False),
+            (PriorityQueueGenerator, "Priority Queue (Randomized 1)", True),
+            (PriorityQueueGenerator, "Priority Queue (Randomized 2)", True),
+            (PriorityQueueGenerator, "Priority Queue (Randomized 3)", True)
         ]
         
         # Limit to requested number
