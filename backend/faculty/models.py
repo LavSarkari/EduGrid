@@ -138,6 +138,7 @@ class FacultyWorkloadConstraints(models.Model):
         db_table = 'faculty_workload_constraints'
         verbose_name = 'Faculty Workload Constraint'
         verbose_name_plural = 'Faculty Workload Constraints'
+        ordering = ['faculty__name']
     
     def __str__(self):
         return f"{self.faculty.name} - {self.min_hours_per_week}-{self.max_hours_per_week}h/week"

@@ -24,6 +24,19 @@ interface Recommendation {
     timetable_id: number;
 }
 
+interface TimetableCell {
+    day: string;
+    lecture_number: number;
+    subject?: string;
+    subject_name?: string;
+    faculty?: string;
+    faculty_name?: string;
+    room?: string;
+    room_code?: string;
+    is_lab?: boolean;
+    is_break?: boolean;
+}
+
 export default function TimetableComparisonPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -33,6 +46,13 @@ export default function TimetableComparisonPage() {
     const [error, setError] = useState("");
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [approving, setApproving] = useState(false);
+    const [viewModalOpen, setViewModalOpen] = useState(false);
+    const [viewingTimetable, setViewingTimetable] = useState<Alternative | null>(null);
+    const [timetableCells, setTimetableCells] = useState<TimetableCell[]>([]);
+    const [loadingTimetable, setLoadingTimetable] = useState(false);
+
+    // Dynamic config from generation (NEW)
+    const [config, setConfig] = useState<any>({ working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], lectures_per_day: 6 });
 
     useEffect(() => {
         loadComparisonData();
@@ -50,10 +70,11 @@ export default function TimetableComparisonPage() {
         }
 
         try {
-            let config = {};
+            let parsedConfig = { working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], lectures_per_day: 6 };
             if (configStr) {
                 try {
-                    config = JSON.parse(decodeURIComponent(configStr));
+                    parsedConfig = JSON.parse(decodeURIComponent(configStr));
+                    setConfig(parsedConfig); // Store config for grid rendering
                 } catch (e) {
                     console.error("Failed to parse config", e);
                 }
@@ -64,7 +85,7 @@ export default function TimetableComparisonPage() {
                 semester: parseInt(semester),
                 num_alternatives: 4,
                 config: {
-                    ...config,
+                    ...parsedConfig,
                     break_periods: [3], // Default break if not in config
                     max_iterations: 1000,
                 },
@@ -100,6 +121,20 @@ export default function TimetableComparisonPage() {
         } catch (err: any) {
             alert(err.message || "Failed to approve timetable");
             setApproving(false);
+        }
+    };
+
+    const handleViewTimetable = async (alt: Alternative) => {
+        setViewingTimetable(alt);
+        setViewModalOpen(true);
+        setLoadingTimetable(true);
+        try {
+            const cells = await timetablesAPI.getTimetableCells(alt.timetable_id);
+            setTimetableCells(cells);
+        } catch (err: any) {
+            alert(err.message || "Failed to load timetable");
+        } finally {
+            setLoadingTimetable(false);
         }
     };
 
@@ -154,7 +189,7 @@ export default function TimetableComparisonPage() {
                             <div key={idx} className="flex items-start gap-2">
                                 <span>{rec.type === 'best_overall' ? '⭐' : rec.type === 'zero_conflicts' ? '✨' : '⚖️'}</span>
                                 <div>
-                                    <strong>{rec.type.replace('_', ' ').toUpperCase()}</strong>: Alternative {rec.alternative}
+                                    <strong>{(rec.type ?? '').replace('_', ' ').toUpperCase()}</strong>: Alternative {rec.alternative}
                                     <p className="text-muted">{rec.reason}</p>
                                 </div>
                             </div>
@@ -203,13 +238,47 @@ export default function TimetableComparisonPage() {
 
                                 <div className="grid grid-cols-2 gap-2 text-sm">
                                     <div>{alt.conflict_count === 0 ? "✓" : "⚠️"} {alt.conflict_count} Conflicts</div>
-                                    <div>⚖️ Balance: {alt.workload_balance.toFixed(1)}</div>
-                                    <div>📊 {alt.constraint_satisfaction_rate.toFixed(0)}% Satisfied</div>
-                                    <div>🏫 {alt.room_utilization_percentage.toFixed(0)}% Rooms</div>
+                                    <div>⚖️ Balance: {(alt.workload_balance ?? 0).toFixed(1)}</div>
+                                    <div>📊 {(alt.constraint_satisfaction_rate ?? 0).toFixed(0)}% Satisfied</div>
+                                    <div>🏫 {(alt.room_utilization_percentage ?? 0).toFixed(0)}% Rooms</div>
                                 </div>
 
                                 <div className="text-xs text-muted border-t pt-2">
-                                    {alt.avg_gaps_per_day.toFixed(1)} gaps/day avg
+                                    {(alt.avg_gaps_per_day ?? 0).toFixed(1)} gaps/day avg
+                                </div>
+
+                                <div className="flex gap-2 mt-3">
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleViewTimetable(alt);
+                                        }}
+                                        className="btn-secondary flex-1 text-sm py-2"
+                                    >
+                                        View Timetable
+                                    </button>
+                                    <button
+                                        onClick={async (e) => {
+                                            e.stopPropagation();
+                                            if (confirm(`Approve Alternative ${alt.alternative_number} and discard others?`)) {
+                                                setApproving(true);
+                                                try {
+                                                    const idsToDelete = alternatives
+                                                        .filter(a => a.timetable_id !== alt.timetable_id)
+                                                        .map(a => a.timetable_id);
+                                                    await timetablesAPI.approveAlternative(alt.timetable_id, idsToDelete);
+                                                    router.push(`/hod/generated-timetable?id=${alt.timetable_id}`);
+                                                } catch (err: any) {
+                                                    alert(err.message || "Failed to approve");
+                                                    setApproving(false);
+                                                }
+                                            }
+                                        }}
+                                        disabled={approving}
+                                        className="btn-primary flex-1 text-sm py-2"
+                                    >
+                                        {approving ? "..." : "Approve"}
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -234,6 +303,81 @@ export default function TimetableComparisonPage() {
                         >
                             {approving ? "Approving..." : "Approve This Alternative"}
                         </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Timetable Modal */}
+            {viewModalOpen && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setViewModalOpen(false)}>
+                    <div className="bg-background rounded-lg max-w-6xl w-full max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+                        <div className="sticky top-0 bg-background border-b p-4 flex items-center justify-between">
+                            <h3 className="text-xl font-semibold">
+                                {viewingTimetable?.title || 'Timetable'}
+                            </h3>
+                            <button onClick={() => setViewModalOpen(false)} className="text-2xl hover:text-primary">
+                                ×
+                            </button>
+                        </div>
+
+                        <div className="p-6">
+                            {loadingTimetable ? (
+                                <div className="text-center py-12">
+                                    <div className="text-4xl mb-4">⏳</div>
+                                    <p>Loading timetable...</p>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full border-collapse">
+                                        <thead>
+                                            <tr className="bg-muted">
+                                                <th className="border p-3 text-left">Day</th>
+                                                {Array.from({ length: config.lectures_per_day || 6 }, (_, i) => (
+                                                    <th key={i} className="border p-3 text-center">
+                                                        L{i + 1}
+                                                    </th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {(config.working_days || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).map((day: string) => (
+                                                <tr key={day}>
+                                                    <td className="border p-3 font-semibold bg-muted/50">{day}</td>
+                                                    {Array.from({ length: config.lectures_per_day || 6 }, (_, lectureNum) => {
+                                                        const cell = timetableCells.find(
+                                                            (c) => c.day === day && c.lecture_number === lectureNum + 1
+                                                        );
+                                                        return <td
+                                                            key={lectureNum}
+                                                            className={`border p-2 text-center text-sm ${cell?.is_break
+                                                                    ? 'bg-yellow-50'
+                                                                    : cell?.is_lab
+                                                                        ? 'bg-blue-50'
+                                                                        : cell
+                                                                            ? 'bg-green-50'
+                                                                            : ''
+                                                                }`}
+                                                        >
+                                                            {cell?.is_break ? (
+                                                                <div className="font-medium">🍱 Lunch</div>
+                                                            ) : cell ? (
+                                                                <div>
+                                                                    <div className="font-medium">{cell.subject_name || cell.subject}</div>
+                                                                    <div className="text-xs text-muted">{cell.faculty_name || cell.faculty}</div>
+                                                                    <div className="text-xs text-muted">{cell.room_code || cell.room}</div>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="text-muted">-</div>
+                                                            )}
+                                                        </td>;
+                                                    })}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

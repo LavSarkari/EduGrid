@@ -14,7 +14,7 @@ urlpatterns = [
     path('users/', views.UserListCreateView.as_view(), name='user_list'),
     
     # Onboarding for HoD
-    path('onboarding/department-info/', onboarding.get_department_info, name='department_info'),
+    path('onboarding/department/', onboarding.get_department_info, name='department_info'),
     path('onboarding/submit/', onboarding.submit_onboarding_data, name='submit_onboarding'),
     
     # HOD management (for university admin)

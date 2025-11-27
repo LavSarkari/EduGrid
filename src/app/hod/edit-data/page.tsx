@@ -66,7 +66,7 @@ export default function HoDEditDataPage() {
 
   const handleDelete = async (id: number, type: string) => {
     if (!confirm(`Are you sure you want to delete this ${type}?`)) return;
-    
+
     try {
       if (type === "faculty") {
         await facultyAPI.delete(id);
@@ -215,18 +215,18 @@ export default function HoDEditDataPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium">Program *</label>
-                    <input
-                      type="text"
-                      className="input w-full mt-1 bg-gray-100"
-                      value={departmentInfo?.course_name || formData.program || ""}
-                      onChange={(e) => setFormData({ ...formData, program: e.target.value })}
-                      required
-                      disabled
-                      readOnly
-                    />
-                    { !departmentInfo && (
-                      <p className="text-xs text-red-600 mt-1">Department info not available — you may not be assigned to a department.</p>
-                    )}
+                  <input
+                    type="text"
+                    className="input w-full mt-1 bg-gray-100"
+                    value={departmentInfo?.course_name || formData.program || ""}
+                    onChange={(e) => setFormData({ ...formData, program: e.target.value })}
+                    required
+                    disabled
+                    readOnly
+                  />
+                  {!departmentInfo && (
+                    <p className="text-xs text-red-600 mt-1">Department info not available — you may not be assigned to a department.</p>
+                  )}
                 </div>
                 <div>
                   <label className="text-sm font-medium">Year *</label>
@@ -363,18 +363,17 @@ export default function HoDEditDataPage() {
           + Add {activeTab === "faculty" ? "Faculty" : activeTab === "batches" ? "Batch" : activeTab === "rooms" ? "Room" : "Subject"}
         </button>
       </div>
-      
+
       {/* Tabs */}
       <div className="flex gap-2 border-b border-border">
         {(["faculty", "batches", "rooms", "subjects"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors capitalize ${
-              activeTab === tab
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors capitalize ${activeTab === tab
                 ? "border-primary text-primary"
                 : "border-transparent text-muted hover:text-black"
-            }`}
+              }`}
           >
             {tab}
           </button>
@@ -409,7 +408,11 @@ export default function HoDEditDataPage() {
                             <td className="py-2 pr-4">{f.faculty_id}</td>
                             <td className="py-2 pr-4">{f.name}</td>
                             <td className="py-2 pr-4">{f.email || "—"}</td>
-                            <td className="py-2 pr-4">{f.subject || "—"}</td>
+                            <td className="py-2 pr-4">
+                              {f.subjects && f.subjects.length > 0
+                                ? f.subjects.map((s: any) => s.code).join(', ')
+                                : "—"}
+                            </td>
                             <td className="py-2 pr-4">{f.rank || "lecturer"}</td>
                             <td className="py-2 pr-4">
                               <div className="flex gap-2">

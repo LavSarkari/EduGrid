@@ -1,0 +1,36 @@
+# Scripts Cleanup Plan
+
+## Keep (Essential for Demo)
+1. ✅ quick_check.py - Quick system verification
+2. ✅ flush_and_seed_sms.py - Main seeding script
+3. ✅ check_db.py - Database status check
+
+## Archive (Move to archive folder - might need later)
+- assign_faculty_subjects.py
+- seed_curriculum.py
+- test_priority_queue.py
+- test_demo_workflow.py
+
+## Remove (Redundant/Old)
+- complete_onboarding.py
+- create_teacher.py
+- debug_hod_data.py
+- debug_seed.py
+- debug_teacher_api.py
+- fix_hod_assignments.py
+- run_seed.py
+- seed_aktu_btech.py
+- seed_realistic_data.py
+- seed_sms_lucknow.py (redundant with flush_and_seed_sms.py)
+- seed_subjects_rooms_batches.py
+- seed_teachers_api.py
+- seed_via_api.py
+- test_advanced_constraints.py
+- test_approval.py
+- test_direct_generation.py
+- test_faculty_availability.py
+- test_multi_generation.py
+- test_priority_system.py
+- test_simple_multi.py
+- test_teacher_portal.py
+- test_timetable_workflow.py

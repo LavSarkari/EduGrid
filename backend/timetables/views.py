@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from batches.models import Batch
 from .enhanced_generator import EnhancedTimetableGenerator
+from .multi_generator import MultiTimetableGenerator
 from .conflict_detector import validate_before_generation
 from .serializers import TimetableSerializer, TimetableCellSerializer
 from .models import Timetable
@@ -177,15 +178,10 @@ def generate_multiple_timetables(request):
 @permission_classes([IsAuthenticated])
 def approve_timetable_alternative(request, timetable_id):
     """
-    Approve a specific timetable alternative and delete the rest
+    Approve a specific timetable alternative and DELETE all other drafts
     
     Path param:
         timetable_id:  ID of the timetable to approve
-    
-    Request body:
-    {
-        "alternatives_to_delete": [2, 3, 4]  // IDs of other alternatives
-    }
     """
     # Validate permissions
     if request.user.role not in ['hod', 'university_admin']:
@@ -216,18 +212,17 @@ def approve_timetable_alternative(request, timetable_id):
     timetable.status = 'APPROVED'
     timetable.save()
     
-    # Archive other alternatives for the same batch and semester
-    # (Assuming alternatives share the same batch and semester logic, though semester isn't directly on Timetable model yet, 
-    # we can infer from the batch or the generation group if we had one. For now, we'll use the list passed from frontend)
-    
-    alternatives_to_delete = request.data.get('alternatives_to_delete', [])
-    if alternatives_to_delete:
-        # Instead of deleting, we archive them
-        Timetable.objects.filter(id__in=alternatives_to_delete).update(status='ARCHIVED', is_active=False)
+    # DELETE all other DRAFT timetables for same batch and semester
+    deleted_count, _ = Timetable.objects.filter(
+        batch=timetable.batch,
+        semester=timetable.semester,
+        status='DRAFT'
+    ).exclude(id=timetable_id).delete()
     
     return Response({
         'success': True,
-        'message': f'Timetable approved and alternatives archived',
+        'message': f'Timetable approved and {deleted_count} alternative(s) deleted',
+        'deleted_count': deleted_count,
         'timetable': TimetableSerializer(timetable).data
     }, status=status.HTTP_200_OK)
 
@@ -282,6 +277,7 @@ def get_timetable_analytics(request, timetable_id):
     }, status=status.HTTP_200_OK)
 
 
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_timetables(request):
@@ -318,11 +314,57 @@ def list_timetables(request):
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-@api_view(['GET'])
+@api_view(['GET', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def get_timetable_details(request, timetable_id):
     """
-    Get detailed timetable with all cells
+    Get detailed timetable with all cells or delete timetable
+    """
+    try:
+        timetable = Timetable.objects.get(id=timetable_id)
+    except Timetable.DoesNotExist:
+        return Response(
+            {'error': 'Timetable not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    # DELETE method
+    if request.method == 'DELETE':
+        # Check permissions
+        if request.user.role not in ['hod', 'university_admin']:
+            return Response(
+                {'error': 'Only HOD and University Admin can delete timetables'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        # Check authorization for HOD
+        if request.user.role == 'hod':
+            if timetable.batch.department.hod_id != request.user.id:
+                return Response(
+                    {'error': 'You can only delete timetables for your department'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+        
+        timetable.delete()
+        return Response(
+            {'success': True, 'message': 'Timetable deleted successfully'},
+            status=status.HTTP_200_OK
+        )
+    
+    # GET method
+    cells = timetable.cells.all().select_related('subject', 'faculty', 'room')
+    
+    return Response({
+        'timetable': TimetableSerializer(timetable).data,
+        'cells': TimetableCellSerializer(cells, many=True).data
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_timetable_cells(request, timetable_id):
+    """
+    Get just the cells for a timetable (for modal display)
     """
     try:
         timetable = Timetable.objects.get(id=timetable_id)
@@ -335,7 +377,157 @@ def get_timetable_details(request, timetable_id):
     # Get cells
     cells = timetable.cells.all().select_related('subject', 'faculty', 'room')
     
-    return Response({
-        'timetable': TimetableSerializer(timetable).data,
-        'cells': TimetableCellSerializer(cells, many=True).data
-    }, status=status.HTTP_200_OK)
+    return Response(TimetableCellSerializer(cells, many=True).data, status=status.HTTP_200_OK)
+
+
+# ========== PRIORITY QUEUE GENERATION ENDPOINTS ==========
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def generate_with_priority_queue(request):
+    """Generate timetable using priority queue algorithm"""
+    try:
+        from .priority_queue_generator import PriorityQueueGenerator
+        from .priority_serializers import PriorityQueueConfigSerializer
+        
+        config_serializer = PriorityQueueConfigSerializer(data=request.data)
+        if not config_serializer.is_valid():
+            return Response(config_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        generator = PriorityQueueGenerator(config_serializer.validated_data, request.user)
+        result = generator.generate()
+        
+        if result['success']:
+            return Response({
+                'success': True,
+                'timetables': result['timetables'],
+                'constraint_report_id': result.get('constraint_report'),
+                'fulfillment_percentage': result.get('fulfillment_percentage')
+            }, status=status.HTTP_201_CREATED)
+        else:
+            error_type = result.get('error_type')
+            if error_type == 'PRE_VALIDATION_FAILED':
+                return Response({
+                    'success': False,
+                    'error_type': 'PRE_VALIDATION_FAILED',
+                    'conflicts': result.get('conflicts', []),
+                    'suggestions': result.get('suggestions', [])
+                }, status=status.HTTP_400_BAD_REQUEST)
+            elif error_type == 'THRESHOLD_EXCEEDED':
+                return Response({
+                    'success': False,
+                    'error_type': 'THRESHOLD_EXCEEDED',
+                    'unfulfilled_percentage': result.get('unfulfilled_percentage'),
+                    'suggestions': result.get('suggestions', [])
+                }, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                return Response({
+                    'success': False,
+                    'error_message': result.get('error_message')
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                
+    except Exception as e:
+        import traceback
+        print(f"Error in generate_with_priority_queue: {str(e)}")
+        traceback.print_exc()
+        return Response({
+            'success': False,
+            'error': 'Internal Server Error',
+            'detail': str(e)
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def check_generation_feasibility(request):
+    """Check if generation is feasible before attempting"""
+    from .priority_queue_generator import PriorityQueueGenerator
+    from .priority_serializers import PriorityQueueConfigSerializer
+    
+    config_serializer = PriorityQueueConfigSerializer(data=request.data)
+    if not config_serializer.is_valid():
+        return Response(config_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    generator = PriorityQueueGenerator(config_serializer.validated_data, request.user)
+    generator._load_data()
+    
+    if not generator.pre_validate():
+        return Response({
+            'feasible': False,
+            'conflicts': generator.pre_validation_errors
+        }, status=status.HTTP_200_OK)
+    
+    return Response({'feasible': True}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def manage_special_classes(request):
+    """Manage special class assignments"""
+    from .models import SpecialClass
+    from .priority_serializers import SpecialClassSerializer
+    
+    if request.method == 'GET':
+        if request.user.role == 'hod':
+            from universities.models import Department
+            try:
+                department = Department.objects.get(hod=request.user)
+                special_classes = SpecialClass.objects.filter(
+                    batch__department=department, is_active=True
+                ).select_related('batch', 'subject', 'teacher', 'room')
+            except Department.DoesNotExist:
+                special_classes = []
+        else:
+            special_classes = SpecialClass.objects.filter(is_active=True)
+        
+        serializer = SpecialClassSerializer(special_classes, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    
+    elif request.method == 'POST':
+        serializer = SpecialClassSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(created_by=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def special_class_detail(request, special_class_id):
+    """Get, update, or delete a special class"""
+    from .models import SpecialClass
+    from .priority_serializers import SpecialClassSerializer
+    
+    try:
+        special_class = SpecialClass.objects.get(id=special_class_id)
+    except SpecialClass.DoesNotExist:
+        return Response({'error': 'Special class not found'}, status=status.HTTP_404_NOT_FOUND)
+    
+    if request.method == 'GET':
+        serializer = SpecialClassSerializer(special_class)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    elif request.method == 'PUT':
+        serializer = SpecialClassSerializer(special_class, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    elif request.method == 'DELETE':
+        special_class.is_active = False
+        special_class.save()
+        return Response({'message': 'Special class deleted'}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_constraint_report(request, timetable_id):
+    """Get constraint report for a timetable"""
+    from .models import GenerationConstraintReport
+    from .priority_serializers import GenerationConstraintReportSerializer
+    
+    try:
+        report = GenerationConstraintReport.objects.get(timetable_id=timetable_id)
+        serializer = GenerationConstraintReportSerializer(report)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    except GenerationConstraintReport.DoesNotExist:
+        return Response({'error': 'Constraint report not found'}, status=status.HTTP_404_NOT_FOUND)

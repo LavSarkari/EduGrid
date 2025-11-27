@@ -10,7 +10,7 @@ const API_BASE = config.apiBase;
 // Token management
 export const getToken = (): string | null => {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('auth_token');
+  return localStorage.getItem('auth_token') || localStorage.getItem('token');
 };
 
 export const setToken = (token: string): void => {
@@ -59,6 +59,16 @@ async function apiRequest<T>(
     const errMsg = error && typeof error === 'object'
       ? (error.detail || JSON.stringify(error))
       : String(error) || `HTTP error! status: ${response.status}`;
+
+    // Check for "User not found" error which happens after DB reset
+    if (errMsg.includes("User not found") || errMsg.includes("Invalid token") || errMsg.includes("Given token not valid")) {
+      console.warn("User session invalid, logging out...");
+      removeToken();
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login';
+      }
+    }
+
     throw new Error(errMsg);
   }
 
@@ -502,6 +512,18 @@ export const timetablesAPI = {
     });
   },
 
+  generatePriorityQueue: async (data: {
+    batch_ids: number[];
+    semester: number;
+    working_days: string[];
+    lectures_per_day: number;
+  }) => {
+    return apiRequest<any>('/timetables/priority-queue/generate/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
   create: async (data: {
     title: string;
     batch_id: number;
@@ -528,6 +550,7 @@ export const timetablesAPI = {
     }>;
     config?: {
       working_days?: string[];
+      lectures_per_day?: number; // NEW: Added for Priority Queue config
       start_time?: string;
       end_time?: string;
       slot_duration?: number;
@@ -595,6 +618,10 @@ export const timetablesAPI = {
         days_utilized: number;
       };
     }>(`/timetables/${id}/analytics/`);
+  },
+
+  getTimetableCells: async (id: number) => {
+    return apiRequest<any>(`/timetables/${id}/cells/`);
   },
 
   // NEW: Approve alternative and delete others

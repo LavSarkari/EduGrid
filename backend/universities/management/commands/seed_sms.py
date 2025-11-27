@@ -212,27 +212,33 @@ class Command(BaseCommand):
 
                 # 3. Courses
                 self.stdout.write("\n🎓 Creating Courses...")
-                btech, _ = Course.objects.get_or_create(
-                    code='BTECH',
-                    university=university,
-                    defaults={
-                        'name': 'Bachelor of Technology',
-                        'duration_years': 4,
-                        'description': 'AKTU Affiliated B.Tech Program'
-                    }
-                )
-                self.stdout.write(f"   ✓ {btech.name}")
+                try:
+                    btech, _ = Course.objects.get_or_create(
+                        code='BTECH',
+                        university=university,
+                        defaults={
+                            'name': 'Bachelor of Technology',
+                            'duration_years': 4,
+                            'description': 'AKTU Affiliated B.Tech Program'
+                        }
+                    )
+                    self.stdout.write(f"   ✓ {btech.name}")
 
-                bca, _ = Course.objects.get_or_create(
-                    code='BCA',
-                    university=university,
-                    defaults={
-                        'name': 'Bachelor of Computer Applications',
-                        'duration_years': 3,
-                        'description': 'Professional BCA Program'
-                    }
-                )
-                self.stdout.write(f"   ✓ {bca.name}")
+                    bca, _ = Course.objects.get_or_create(
+                        code='BCA',
+                        university=university,
+                        defaults={
+                            'name': 'Bachelor of Computer Applications',
+                            'duration_years': 3,
+                            'description': 'Professional BCA Program'
+                        }
+                    )
+                    self.stdout.write(f"   ✓ {bca.name}")
+                except Exception as e:
+                    import traceback
+                    self.stdout.write(self.style.ERROR(f"❌ Error creating courses: {e}"))
+                    self.stdout.write(traceback.format_exc())
+                    raise e
 
                 # 4. Departments
                 self.stdout.write("\n🏢 Creating Departments...")

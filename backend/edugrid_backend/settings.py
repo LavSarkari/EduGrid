@@ -154,9 +154,9 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ),
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/minute',  # Anonymous users: 10 requests per minute
-        'user': '100/minute',  # Authenticated users: 100 requests per minute
-        'login': '5/minute',  # Login endpoint: 5 attempts per minute
+        'anon': '1000/minute',  # Anonymous users: 1000 requests per minute (dev)
+        'user': '10000/minute',  # Authenticated users: 10000 requests per minute (dev)
+        'login': '100/minute',  # Login endpoint: 100 attempts per minute (dev)
     },
     'EXCEPTION_HANDLER': 'edugrid_backend.exception_handler.custom_exception_handler',
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',

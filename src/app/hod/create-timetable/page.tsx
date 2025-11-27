@@ -13,6 +13,8 @@ export default function HoDCreateTimetablePage() {
 
   // Configuration State
   const [workingDays, setWorkingDays] = useState<string[]>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+  const [lecturesPerDay, setLecturesPerDay] = useState<number>(6);
+  const [usePriorityQueue, setUsePriorityQueue] = useState(true); // NEW: Use priority queue by default
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("16:00");
   const [slotDuration, setSlotDuration] = useState(60);
@@ -53,19 +55,29 @@ export default function HoDCreateTimetablePage() {
 
     setLoading(true);
     try {
-      const config = {
-        working_days: workingDays,
-        start_time: startTime,
-        end_time: endTime,
-        slot_duration: slotDuration,
-        break_duration: breakDuration,
-        fixed_breaks: [
-          { period: lunchBreakAfter + 1, label: 'Lunch' }
-        ]
-      };
+      // Use new Priority Queue based Multi-Alternative Generation
+      const result = await timetablesAPI.generateAlternatives({
+        batch_id: selectedBatch,
+        semester: semester,
+        num_alternatives: 4, // 1 Base + 3 Alternatives
+        config: {
+          working_days: workingDays,
+          lectures_per_day: lecturesPerDay,
+          // Recess logic is handled automatically by backend now
+        }
+      });
 
-      const configStr = encodeURIComponent(JSON.stringify(config));
-      router.push(`/hod/timetable-comparison?batch_id=${selectedBatch}&semester=${semester}&config=${configStr}`);
+      if (result.success) {
+        // Redirect to comparison page
+        // We need to pass the config so the comparison page knows the context if needed
+        const configStr = encodeURIComponent(JSON.stringify({
+          working_days: workingDays,
+          lectures_per_day: lecturesPerDay
+        }));
+        router.push(`/hod/timetable-comparison?batch_id=${selectedBatch}&semester=${semester}&config=${configStr}`);
+      } else {
+        alert(result.message || 'Generation failed');
+      }
     } catch (err: any) {
       alert(err.message || "Failed to generate timetable");
     } finally {
@@ -116,8 +128,8 @@ export default function HoDCreateTimetablePage() {
                     key={sem}
                     onClick={() => setSemester(sem)}
                     className={`px-4 py-2 rounded-lg transition-colors ${semester === sem
-                        ? 'bg-primary text-white'
-                        : 'bg-gray-100 hover:bg-gray-200 text-foreground'
+                      ? 'bg-primary text-white'
+                      : 'bg-gray-100 hover:bg-gray-200 text-foreground'
                       }`}
                   >
                     Semester {sem}
@@ -136,7 +148,7 @@ export default function HoDCreateTimetablePage() {
 
         {/* Configuration Card */}
         <div className="card">
-          <div className="card-header">2. Configure Timings</div>
+          <div className="card-header">2. Configure Schedule</div>
           <div className="card-content space-y-4">
             <div>
               <label className="text-sm font-medium mb-2 block">Working Days</label>
@@ -155,51 +167,33 @@ export default function HoDCreateTimetablePage() {
                   </button>
                 ))}
               </div>
+              <p className="text-xs text-muted mt-1">{workingDays.length} days selected</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium">Start Time</label>
-                <input
-                  type="time"
-                  className="input w-full"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                />
+            {/* Lectures Per Day */}
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                Lectures Per Day: {lecturesPerDay}
+              </label>
+              <input
+                type="range"
+                min={4}
+                max={10}
+                value={lecturesPerDay}
+                onChange={(e) => setLecturesPerDay(parseInt(e.target.value))}
+                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+              />
+              <div className="flex justify-between text-xs text-muted mt-1">
+                <span>4 lectures</span>
+                <span>10 lectures</span>
               </div>
-              <div>
-                <label className="text-sm font-medium">End Time</label>
-                <input
-                  type="time"
-                  className="input w-full"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium">Slot Duration (min)</label>
-                <input
-                  type="number"
-                  className="input w-full"
-                  value={slotDuration}
-                  onChange={(e) => setSlotDuration(parseInt(e.target.value))}
-                  min={30}
-                  step={15}
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Lunch Break After (Period)</label>
-                <input
-                  type="number"
-                  className="input w-full"
-                  value={lunchBreakAfter}
-                  onChange={(e) => setLunchBreakAfter(parseInt(e.target.value))}
-                  min={1}
-                  max={8}
-                />
+              <p className="text-xs text-muted mt-1">
+                Total slots: {workingDays.length} days × {lecturesPerDay} lectures = {workingDays.length * lecturesPerDay} slots
+              </p>
+              <div className="mt-2 p-2 bg-blue-50 text-blue-700 text-xs rounded border border-blue-100">
+                <strong>Note:</strong> Lunch break will be automatically scheduled at period {
+                  lecturesPerDay % 2 !== 0 ? (lecturesPerDay + 1) / 2 : lecturesPerDay / 2
+                }.
               </div>
             </div>
           </div>
@@ -213,10 +207,12 @@ export default function HoDCreateTimetablePage() {
             onClick={handleGenerate}
             disabled={loading || !selectedBatch || workingDays.length === 0}
           >
-            {loading ? "Generating..." : "Generate 4 Alternative Timetables"}
+            {loading
+              ? "Generating Alternatives..."
+              : "Generate Timetable Alternatives"}
           </button>
           <p className="text-sm text-muted text-center mt-2">
-            This will generate 4 draft timetables for you to compare and approve.
+            Generates 1 base timetable using Priority Queue algorithm + 3 randomized alternatives for comparison.
           </p>
         </div>
       </div>

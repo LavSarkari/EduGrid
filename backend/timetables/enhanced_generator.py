@@ -138,9 +138,36 @@ class EnhancedTimetableGenerator:
         
         print(f"✓ Loaded {len(self.faculty)} faculty, {len(self.rooms)} rooms, {len(self.subjects)} subjects")
     
+    def _generate_slots(self) -> List[Tuple[str, int]]:
+        """Generate all possible time slots based on configuration"""
+        slots = []
+        working_days = self.config.get('working_days', DAYS)
+        
+        # Generate slots for each working day and period
+        for day in working_days:
+            for period in PERIODS:
+                slots.append((day, period))
+        
+        return slots
+    
     def _load_faculty(self):
         """Load faculty for this department"""
         department_id = self.batch.department_id
+        
+        if department_id:
+            self.faculty = list(Faculty.objects.filter(
+                department_id=department_id
+            ).select_related('department', 'user'))
+        else:
+            self.faculty = list(Faculty.objects.all())
+        
+        if not self.faculty:
+            raise TimetableGenerationError(
+                "No faculty found for this department",
+                suggestions=["Add faculty members in the onboarding process"]
+            )
+    
+    def _load_rooms(self):
         """Load rooms for this department"""
         department_id = self.batch.department_id
         

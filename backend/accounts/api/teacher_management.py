@@ -74,149 +74,163 @@ def create_teacher(request):
        - Create Faculty record linked to this department
        - Auto-assign university and department from HOD
     """
-    if request.user.role != 'hod':
-        return Response(
-            {'detail': 'You do not have permission to perform this action.'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-    
     try:
-        department = Department.objects.get(hod=request.user)
-    except Department.DoesNotExist:
-        return Response(
-            {'detail': 'No department assigned. Please contact administrator.'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-    
-    data = request.data.copy()
-    
-    # Validate required fields
-    email = data.get('email', '').strip().lower()
-    if not email:
-        return Response(
-            {'detail': 'Email is required'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    
-    # Check if user already exists
-    existing_user = User.objects.filter(email=email).first()
-    
-    if existing_user:
-        # User exists - check if teacher and add to department
-        if existing_user.role != 'teacher':
+        if request.user.role != 'hod':
             return Response(
-                {'detail': f'A user with this email already exists with role: {existing_user.role}'},
+                {'detail': 'You do not have permission to perform this action.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        try:
+            print(f"DEBUG: create_teacher user={request.user} id={request.user.id} role={request.user.role}")
+            depts = Department.objects.filter(hod=request.user)
+            print(f"DEBUG: managed departments count={depts.count()}")
+            for d in depts:
+                print(f"DEBUG: dept={d.name} id={d.id}")
+                
+            department = Department.objects.get(hod=request.user)
+        except Department.DoesNotExist:
+            debug_info = f"User: {request.user} (ID: {request.user.id}), Managed Depts: {Department.objects.filter(hod=request.user).count()}"
+            print(f"DEBUG: {debug_info}")
+            return Response(
+                {'detail': f'No department assigned. Debug: {debug_info}'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        data = request.data.copy()
+        
+        # Validate required fields
+        email = data.get('email', '').strip().lower()
+        if not email:
+            return Response(
+                {'detail': 'Email is required'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Check if already in this department
-        existing_faculty = Faculty.objects.filter(
-            user=existing_user,
-            department=department
-        ).first()
+        # Check if user already exists
+        existing_user = User.objects.filter(email=email).first()
         
-        if existing_faculty:
+        if existing_user:
+            # User exists - check if teacher and add to department
+            if existing_user.role != 'teacher':
+                return Response(
+                    {'detail': f'A user with this email already exists with role: {existing_user.role}'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Check if already in this department
+            existing_faculty = Faculty.objects.filter(
+                user=existing_user,
+                department=department
+            ).first()
+            
+            if existing_faculty:
+                return Response(
+                    {
+                        'detail': 'This teacher is already assigned to your department',
+                        'faculty_id': existing_faculty.id,
+                        'existing': True
+                    },
+                    status=status.HTTP_200_OK
+                )
+            
+            # Create new Faculty record for this department
+            with transaction.atomic():
+                new_faculty = Faculty.objects.create(
+                    user=existing_user,
+                    name=existing_user.get_full_name() or existing_user.email,
+                    email=existing_user.email,
+                    department=department
+                )
+            
             return Response(
                 {
-                    'detail': 'This teacher is already assigned to your department',
-                    'faculty_id': existing_faculty.id,
-                    'existing': True
+                    'detail': f'Teacher added to your department successfully',
+                    'faculty_id': new_faculty.id,
+                    'user': UserSerializer(existing_user).data,
+                    'added_to_department': True,
+                    'existing_teacher': True
                 },
                 status=status.HTTP_200_OK
             )
         
-        # Create new Faculty record for this department
+        # User doesn't exist - create new teacher
+        # Password is optional - auto-generate if not provided
+        password = data.get('password')
+        password2 = data.get('password2')
+        
+        # If password provided, validate it
+        if password or password2:
+            if not password or not password2:
+                return Response(
+                    {'detail': 'Both password and confirmation are required if providing password'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if password != password2:
+                return Response(
+                    {'detail': 'Passwords do not match'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if len(password) < 8:
+                return Response(
+                    {'detail': 'Password must be at least 8 characters long'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            # Auto-generate password
+            import secrets
+            password = secrets.token_urlsafe(10) + 'A1!'
+            password2 = password
+        
+        # Prepare user data
+        user_data = {
+            'email': email,
+            'username': data.get('username') or email.split('@')[0],
+            'password': password,
+            'password2': password2,
+            'first_name': data.get('first_name', ''),
+            'last_name': data.get('last_name', ''),
+            'role': 'teacher',
+            'university_id': request.user.university.id,  # Auto-assign from HOD
+        }
+        
+        # Create user and faculty record in transaction
         with transaction.atomic():
-            new_faculty = Faculty.objects.create(
-                user=existing_user,
-                name=existing_user.get_full_name() or existing_user.email,
-                email=existing_user.email,
-                department=department
+            # Create user
+            serializer = UserCreateSerializer(data=user_data)
+            if not serializer.is_valid():
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+            user = serializer.save()
+            
+            # Create Faculty record with plain text password
+            faculty = Faculty.objects.create(
+                user=user,
+                faculty_id=f"FAC-{user.id}",  # Generate faculty_id
+                name=f"{user.first_name} {user.last_name}".strip() or user.email,
+                email=user.email,
+                department=department,
+                plain_text_password=password  # Store plain text password
             )
         
         return Response(
             {
-                'detail': f'Teacher added to your department successfully',
-                'faculty_id': new_faculty.id,
-                'user': UserSerializer(existing_user).data,
-                'added_to_department': True,
-                'existing_teacher': True
+                'detail': 'Teacher created successfully',
+                'faculty_id': faculty.id,
+                'user': UserSerializer(user).data,
+                'credentials': {
+                    'email': email,
+                    'password': password
+                }
             },
-            status=status.HTTP_200_OK
+            status=status.HTTP_201_CREATED
         )
-    
-    # User doesn't exist - create new teacher
-    # Password is optional - auto-generate if not provided
-    password = data.get('password')
-    password2 = data.get('password2')
-    
-    # If password provided, validate it
-    if password or password2:
-        if not password or not password2:
-            return Response(
-                {'detail': 'Both password and confirmation are required if providing password'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        if password != password2:
-            return Response(
-                {'detail': 'Passwords do not match'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        if len(password) < 8:
-            return Response(
-                {'detail': 'Password must be at least 8 characters long'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-    else:
-        # Auto-generate password
-        import secrets
-        password = secrets.token_urlsafe(10) + 'A1!'
-        password2 = password
-    
-    # Prepare user data
-    user_data = {
-        'email': email,
-        'username': data.get('username') or email.split('@')[0],
-        'password': password,
-        'password2': password2,
-        'first_name': data.get('first_name', ''),
-        'last_name': data.get('last_name', ''),
-        'role': 'teacher',
-        'university_id': request.user.university.id,  # Auto-assign from HOD
-    }
-    
-    # Create user and faculty record in transaction
-    with transaction.atomic():
-        # Create user
-        serializer = UserCreateSerializer(data=user_data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        
-        user = serializer.save()
-        
-        # Create Faculty record with plain text password
-        faculty = Faculty.objects.create(
-            user=user,
-            name=f"{user.first_name} {user.last_name}".strip() or user.email,
-            email=user.email,
-            department=department,
-            plain_text_password=password  # Store plain text password
-        )
-    
-    return Response(
-        {
-            'detail': 'Teacher created successfully',
-            'faculty_id': faculty.id,
-            'user': UserSerializer(user).data,
-            'credentials': {
-                'email': email,
-                'password': password
-            }
-        },
-        status=status.HTTP_201_CREATED
-    )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @api_view(['PUT', 'PATCH'])

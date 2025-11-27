@@ -5,6 +5,7 @@ from .models import Faculty, FacultyAvailability, FacultyWorkloadConstraints
 class FacultySerializer(serializers.ModelSerializer):
     email = serializers.EmailField(required=True)
     department_id = serializers.IntegerField(source='department.id', read_only=True, allow_null=True)
+    subjects = serializers.SerializerMethodField()
     
     class Meta:
         model = Faculty
@@ -13,6 +14,12 @@ class FacultySerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'department': {'required': True},
         }
+    
+    def get_subjects(self, obj):
+        """Get list of subjects assigned to this faculty"""
+        from .models import FacultySubject
+        faculty_subjects = FacultySubject.objects.filter(faculty=obj).select_related('subject')
+        return [{'id': fs.subject.id, 'code': fs.subject.code, 'name': fs.subject.name} for fs in faculty_subjects]
     
     def validate_email(self, value):
         """Validate and normalize email"""

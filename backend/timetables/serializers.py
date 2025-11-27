@@ -9,6 +9,7 @@ class TimetableCellSerializer(serializers.ModelSerializer):
     subject_name = serializers.CharField(source='subject.name', read_only=True)
     room_code = serializers.CharField(source='room.code', read_only=True)
     faculty_name = serializers.CharField(source='faculty.name', read_only=True)
+    lecture_number = serializers.IntegerField(source='period', read_only=True)
     
     class Meta:
         model = TimetableCell

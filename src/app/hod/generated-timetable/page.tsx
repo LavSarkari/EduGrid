@@ -5,9 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { timetablesAPI, batchesAPI } from "@/lib/api";
 import Controls from "./Controls";
 
-const days = ["Mon", "Tue", "Wed", "Thu", "Fri"] as const;
-const periods = [1, 2, 3, 4, 5, 6] as const;
-
 export default function HoDGeneratedTimetablePage() {
   const searchParams = useSearchParams();
   const timetableId = searchParams.get("id");
@@ -15,6 +12,7 @@ export default function HoDGeneratedTimetablePage() {
   const [selectedTimetable, setSelectedTimetable] = useState<any>(null);
   const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   useEffect(() => {
     loadData();
@@ -37,10 +35,10 @@ export default function HoDGeneratedTimetablePage() {
       ]);
       setTimetables(Array.isArray(timetablesData) ? timetablesData : []);
       setBatches(Array.isArray(batchesData) ? batchesData : []);
-      
+
       // If timetableId is in URL, load that timetable
       if (timetableId) {
-        const found = Array.isArray(timetablesData) 
+        const found = Array.isArray(timetablesData)
           ? timetablesData.find((t: any) => t.id === parseInt(timetableId))
           : null;
         if (found) {
@@ -68,10 +66,45 @@ export default function HoDGeneratedTimetablePage() {
     loadTimetableDetails(timetable.id);
   };
 
+  const handleDelete = async (id: number, e: React.MouseEvent) => {
+    e.stopPropagation(); // Prevent card click
+    if (!confirm('Are you sure you want to delete this timetable?')) return;
+
+    try {
+      await timetablesAPI.delete(id);
+      setTimetables(prev => prev.filter(t => t.id !== id));
+      if (selectedTimetable?.id === id) {
+        setSelectedTimetable(null);
+      }
+    } catch (err) {
+      console.error('Failed to delete timetable:', err);
+      alert('Failed to delete timetable');
+    }
+  };
+
+  // Extract dynamic days and periods from actual timetable data
+  const getDaysAndPeriods = () => {
+    if (!selectedTimetable?.cells) return { days: [], periods: [] };
+
+    const uniqueDays = [...new Set(selectedTimetable.cells.map((c: any) => c.day))].sort((a, b) => {
+      const dayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      return dayOrder.indexOf(a) - dayOrder.indexOf(b);
+    });
+
+    const uniquePeriods = [...new Set(selectedTimetable.cells.map((c: any) => c.period))].sort((a, b) => a - b);
+
+    return {
+      days: uniqueDays.length > 0 ? uniqueDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      periods: uniquePeriods.length > 0 ? uniquePeriods : [1, 2, 3, 4, 5, 6]
+    };
+  };
+
+  const { days, periods } = getDaysAndPeriods();
+
   // Build timetable grid from cells
   const buildTimetableGrid = () => {
     if (!selectedTimetable?.cells) return {};
-    
+
     const grid: Record<string, Record<number, any>> = {};
     days.forEach((day) => {
       grid[day] = {};
@@ -103,7 +136,7 @@ export default function HoDGeneratedTimetablePage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h2 className="text-2xl font-semibold">Generated Timetables</h2>
-        <Controls 
+        <Controls
           timetables={timetables}
           batches={batches}
           onSelect={handleTimetableSelect}
@@ -116,14 +149,27 @@ export default function HoDGeneratedTimetablePage() {
           {timetables.slice(0, 8).map((t) => (
             <div
               key={t.id}
-              className={`card p-4 text-sm cursor-pointer transition-colors ${
-                selectedTimetable?.id === t.id ? "bg-primary text-primary-foreground" : ""
-              }`}
+              className={`card p-4 text-sm cursor-pointer transition-colors relative group ${selectedTimetable?.id === t.id ? "bg-primary text-primary-foreground" : ""
+                }`}
               onClick={() => handleTimetableSelect(t)}
+              onMouseEnter={() => setHoveredId(t.id)}
+              onMouseLeave={() => setHoveredId(null)}
             >
               <div className="font-medium">{t.title || `Timetable #${t.id}`}</div>
               <div className="text-xs opacity-80 mt-1">{t.batch_code || t.batch?.code}</div>
               {t.week && <div className="text-xs opacity-80">{t.week}</div>}
+
+              {hoveredId === t.id && (
+                <button
+                  onClick={(e) => handleDelete(t.id, e)}
+                  className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-md shadow-lg transition-all z-10"
+                  title="Delete Timetable"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                </button>
+              )}
             </div>
           ))}
         </div>
