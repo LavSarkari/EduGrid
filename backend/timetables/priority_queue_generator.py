@@ -2,27 +2,7 @@
 Priority Queue-Based Timetable Generator
 Uses 3-tier priority system with simultaneously multi-table filling
 """
-import time
-from typing import List, Dict, Tuple, Optional, Set
-from collections import defaultdict
-from datetime import datetime
-
-from django.db import transaction
-from django.db.models import Q
-
-from batches.models import Batch
-from subjects.models import Subject
-from rooms.models import Room
-from faculty.models import Faculty, FacultySubject, FacultyWorkloadConstraints
-from curriculum.models import Curriculum
-from .models import Timetable, TimetableCell, SpecialClass, GenerationConstraintReport
-from .common import CellAlreadyOccupiedError, ConstraintTracker, TimetableGrid
-
-
-class PriorityQueueGenerator:
     """
-    Priority Queue-based Timetable Generator
-    
     Algorithm:
     1. Pre-validate feasibility
     2. Initialize grids for all batches, teachers, labs
@@ -65,6 +45,10 @@ class PriorityQueueGenerator:
         
         # Constraint tracking
         self.constraints = ConstraintTracker()
+        
+        # NEW: Multi-Layer Constraint Graph
+        self.constraint_graph = ConstraintGraph()
+        self._initialize_constraint_graph()
         
         # Pre-validation errors
         self.pre_validation_errors = []
@@ -183,6 +167,15 @@ class PriorityQueueGenerator:
             random.shuffle(self.subjects)
             random.shuffle(self.teachers)
             random.shuffle(self.labs)
+    
+    def _initialize_constraint_graph(self):
+        \"\"\"Initialize the Multi-Layer Constraint Model\"\"\"
+        # Add all L1 hard constraints
+        validator = HardConstraintValidator()
+        for constraint in validator.get_all_constraints():
+            self.constraint_graph.add_constraint(ConstraintType.HARD, constraint)
+        
+        print(f"\\n🔧 Constraint Graph initialized with {len(validator.get_all_constraints())} hard constraints")
     
     def pre_validate(self) -> bool:
         """Check basic feasibility before attempting generation"""
