@@ -262,6 +262,19 @@ Uses 3-tier priority system with simultaneously multi-table filling
             for day in self.working_days:
                 self.lab_grids[lab.id].assign(day, self.recess_period, {'is_recess': True})
         
+        # *** NEW: Load existing timetables to prevent cross-batch conflicts ***
+        self._load_existing_timetables()
+    
+    def _load_existing_timetables(self):
+        """Load existing approved timetables and mark teachers/rooms as occupied"""
+        from .models import Timetable, TimetableCell
+        
+        # Get all timetables for this semester (university-wide) including DRAFT
+        # This prevents conflicts even when generating multiple sections back-to-back
+        existing_timetables = Timetable.objects.filter(
+            semester=self.semester,
+            status__in=['APPROVED', 'ACTIVE', 'DRAFT']  # *** FIXED: Include DRAFT ***
+        ).exclude(
             batch__in=self.batches  # Exclude current batches being generated
         )
         
