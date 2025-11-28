@@ -16,6 +16,14 @@
     ],
     "routes": [
         {
+            "src": "/django-admin/(.*)",
+            "dest": "backend/edugrid_backend/wsgi.py"
+        },
+        {
+            "src": "/static/(.*)",
+            "dest": "backend/edugrid_backend/wsgi.py"
+        },
+        {
             "src": "/api/(.*)",
             "dest": "backend/edugrid_backend/wsgi.py"
         },
