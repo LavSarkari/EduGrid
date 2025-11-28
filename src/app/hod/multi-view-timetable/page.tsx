@@ -352,14 +352,14 @@ export default function MultiViewTimetablePage() {
                             className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                         >
                             <option value="">-- Select --</option>
-                            {viewMode === 'batch' && batchViews.map(v => (
-                                <option key={v.id} value={v.id}>{v.name}</option>
+                            {viewMode === 'batch' && batchViews.map((v, idx) => (
+                                <option key={`batch-${v.id}-${idx}`} value={v.id}>{v.name}</option>
                             ))}
-                            {viewMode === 'teacher' && teacherViews.map(v => (
-                                <option key={v.id} value={v.id}>{v.name}</option>
+                            {viewMode === 'teacher' && teacherViews.map((v, idx) => (
+                                <option key={`teacher-${v.id}-${idx}`} value={v.id}>{v.name}</option>
                             ))}
-                            {viewMode === 'lab' && labViews.map(v => (
-                                <option key={v.id} value={v.id}>{v.name}</option>
+                            {viewMode === 'lab' && labViews.map((v, idx) => (
+                                <option key={`lab-${v.id}-${idx}`} value={v.id}>{v.name}</option>
                             ))}
                         </select>
                     </div>

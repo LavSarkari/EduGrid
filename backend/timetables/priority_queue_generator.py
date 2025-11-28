@@ -172,7 +172,7 @@ class PriorityQueueGenerator:
                     batch=batch,
                     semester=self.semester,
                     status='DRAFT',
-                    title=f"Generated Timetable (Score: {candidate['score']})",
+                    title=f"{batch.code} - Sem {self.semester} Timetable",
                     owner=owner,
                     quality_score=candidate['score']
                 )

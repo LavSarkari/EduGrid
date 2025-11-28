@@ -10,8 +10,7 @@ export default function HoDDashboard() {
   const { user } = useAuth();
   const [departmentInfo, setDepartmentInfo] = useState<any>(null);
   const [batches, setBatches] = useState<any[]>([]);
-  const [showSelectBatchModal, setShowSelectBatchModal] = useState(false);
-  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+
   const [timetables, setTimetables] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,13 +28,13 @@ export default function HoDDashboard() {
         timetablesAPI.getAll().catch(() => []),
         subjectsAPI.getAll().catch(() => []),
       ]);
-      
+
       setDepartmentInfo(deptInfo);
       // fetch batches for HoD (their department)
       const batchesData = await batchesAPI.getAll().catch(() => []);
       setBatches(Array.isArray(batchesData) ? batchesData : []);
       // Filter timetables that are not approved (awaiting approval)
-      const awaitingApproval = Array.isArray(timetablesData) 
+      const awaitingApproval = Array.isArray(timetablesData)
         ? timetablesData.filter((t: any) => !t.is_approved)
         : [];
       setTimetables(awaitingApproval);
@@ -53,12 +52,9 @@ export default function HoDDashboard() {
       if (batches.length === 0) {
         // mark onboarding requirement and redirect
         const payload = { reason: 'missing_batches' };
-        try { sessionStorage.setItem('onboarding_required', JSON.stringify(payload)); } catch {}
+        try { sessionStorage.setItem('onboarding_required', JSON.stringify(payload)); } catch { }
         // send user to onboarding to fill department/section data
         window.location.href = '/hod/onboarding';
-      } else {
-        // show a quick picker asking which section they want to edit
-        setShowSelectBatchModal(true);
       }
     }
   }, [loading, user, batches]);
@@ -83,36 +79,6 @@ export default function HoDDashboard() {
 
   if (loading) return <div className="p-6">Loading...</div>;
 
-  const handleEditSelected = () => {
-    if (!selectedBatchId) {
-      alert('Please select a section to edit');
-      return;
-    }
-
-    // Basic client-side checks: ensure faculty and rooms exist for the department
-    Promise.all([facultyAPI.getAll().catch(() => []), roomsAPI.getAll().catch(() => [])])
-      .then(([fac, rooms]) => {
-        const missing: string[] = [];
-        if (!Array.isArray(fac) || fac.length === 0) missing.push('faculty');
-        if (!Array.isArray(rooms) || rooms.length === 0) missing.push('classrooms');
-
-        if (missing.length > 0) {
-          const payload = { reason: 'missing_data_for_section', section_id: selectedBatchId, missing };
-          try { sessionStorage.setItem('onboarding_required', JSON.stringify(payload)); } catch {}
-          window.location.href = '/hod/onboarding';
-        } else {
-          // navigate to create-timetable with batch selected
-          window.location.href = `/hod/create-timetable?batch_id=${selectedBatchId}`;
-        }
-      })
-      .catch(() => {
-        // If checks fail, redirect to onboarding conservatively
-        const payload = { reason: 'missing_data_for_section', section_id: selectedBatchId };
-        try { sessionStorage.setItem('onboarding_required', JSON.stringify(payload)); } catch {}
-        window.location.href = '/hod/onboarding';
-      });
-  };
-
   return (
     <div className="space-y-6">
       {/* Hero */}
@@ -125,25 +91,6 @@ export default function HoDDashboard() {
       />
 
       <div className="grid gap-4 md:grid-cols-3">
-        {/* Section selector modal: appears on dashboard load for HoD */}
-        {showSelectBatchModal && (
-          <div className="fixed inset-0 bg-black/40 z-40 flex items-center justify-center">
-            <div className="bg-white rounded-2xl p-6 max-w-lg w-full mx-4">
-              <h3 className="text-lg font-semibold mb-3">Which section do you want to manage?</h3>
-              <p className="text-sm text-muted mb-3">Select a section to edit its timetable. You can change this later.</p>
-              <select className="input w-full mb-4" value={selectedBatchId ?? ''} onChange={(e) => setSelectedBatchId(parseInt(e.target.value) || null)}>
-                <option value="">-- Select Section --</option>
-                {batches.map(b => (
-                  <option key={b.id} value={b.id}>{b.code} (Y{b.year} - {b.section})</option>
-                ))}
-              </select>
-              <div className="flex gap-2 justify-end">
-                <button className="btn-secondary" onClick={() => setShowSelectBatchModal(false)}>Close</button>
-                <button className="btn-primary" onClick={handleEditSelected}>Edit Timetable</button>
-              </div>
-            </div>
-          </div>
-        )}
         {/* Awaiting Approval table */}
         <div className="card md:col-span-2 overflow-hidden">
           <div className="card-header">Awaiting Approval</div>
@@ -167,13 +114,13 @@ export default function HoDDashboard() {
                       </td>
                       <td className="p-3">{formatDate(t.updated_at || t.created_at)}</td>
                       <td className="p-3 flex gap-2">
-                        <Link 
+                        <Link
                           href={`/hod/generated-timetable?id=${t.id}`}
                           className="btn-secondary"
                         >
                           Review
                         </Link>
-                        <button 
+                        <button
                           className="btn-primary"
                           onClick={() => handleApprove(t.id)}
                         >

@@ -15,7 +15,6 @@ const nav = [
   { href: "/hod/create-timetable", label: "Create Timetable", icon: Calendar },
   { href: "/hod/generated-timetable", label: "Generated Timetables", icon: GraduationCap },
   { href: "/hod/multi-view-timetable", label: "Master Schedule", icon: Calendar },
-  { href: "/hod/conflict-resolution", label: "Conflict Resolution", icon: AlertTriangle },
   { href: "/hod/settings", label: "Settings", icon: Settings },
   { href: "/hod/help", label: "Help", icon: HelpCircle },
 ];

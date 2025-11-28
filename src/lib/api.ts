@@ -721,6 +721,58 @@ export const timetablesAPI = {
       method: 'DELETE',
     });
   },
+
+  exportSingle: async (id: number, format: 'pdf' | 'xlsx' = 'pdf') => {
+    const endpoint = `/timetables/export/${id}/?format=${format}`;
+    // We don't know the filename yet, backend sends it in Content-Disposition
+    // But for now we can guess or let the browser handle it if we could use window.open
+    // Since we need auth headers, we use the download helper
+    return downloadFile(endpoint);
+  },
+
+  exportBulk: async (filters?: { batch_id?: number; semester?: number }) => {
+    const params = new URLSearchParams();
+    if (filters?.batch_id) params.append('batch_id', filters.batch_id.toString());
+    if (filters?.semester) params.append('semester', filters.semester.toString());
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return downloadFile(`/timetables/export/bulk/${query}`);
+  },
+};
+
+// Helper for downloading files with Auth headers
+export const downloadFile = async (endpoint: string) => {
+  const token = getToken();
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Download failed: ${errorText}`);
+  }
+
+  // Try to get filename from Content-Disposition header
+  const disposition = response.headers.get('Content-Disposition');
+  let filename = 'download';
+  if (disposition && disposition.indexOf('attachment') !== -1) {
+    const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+    const matches = filenameRegex.exec(disposition);
+    if (matches != null && matches[1]) {
+      filename = matches[1].replace(/['"]/g, '');
+    }
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  document.body.removeChild(a);
 };
 
 // Conflicts API

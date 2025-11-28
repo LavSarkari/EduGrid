@@ -39,6 +39,8 @@ class TimetableCellSerializer(serializers.ModelSerializer):
 class TimetableSerializer(serializers.ModelSerializer):
     cells = TimetableCellSerializer(many=True, read_only=True)
     batch_code = serializers.CharField(source='batch.code', read_only=True)
+    batch_year = serializers.IntegerField(source='batch.year', read_only=True)
+    batch_program = serializers.CharField(source='batch.program', read_only=True)
     owner_email = serializers.CharField(source='owner.email', read_only=True)
     owner = serializers.SerializerMethodField()
     

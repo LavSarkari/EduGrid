@@ -1,0 +1,307 @@
+import os
+import json
+import hashlib
+import zipfile
+from datetime import datetime
+from io import BytesIO
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib import colors
+from reportlab.lib.units import inch
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+from ..models import Timetable, TimetableCell
+
+class TimetableExportService:
+    EXPORT_DIR = 'exports'
+
+    @staticmethod
+    def get_export_path(timetable, format):
+        """Generate a unique file path for the export based on content hash"""
+        # Create a hash of the timetable content to ensure cache validity
+        content_str = f"{timetable.id}-{timetable.updated_at}-{format}"
+        content_hash = hashlib.md5(content_str.encode()).hexdigest()
+        filename = f"timetable_{timetable.id}_{content_hash}.{format}"
+        return os.path.join(TimetableExportService.EXPORT_DIR, filename)
+
+    @staticmethod
+    def generate_json_schema(timetable):
+        """Generate a standardized JSON representation of the timetable"""
+        cells = TimetableCell.objects.filter(timetable=timetable).select_related(
+            'subject', 'faculty', 'room'
+        ).order_by('day', 'period')
+
+        # DYNAMIC: Extract only days and periods that have data
+        used_days = set()
+        used_periods = set()
+        
+        for cell in cells:
+            used_days.add(cell.day)
+            used_periods.add(cell.period)
+        
+        # Sort days in week order
+        day_order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        days = [d for d in day_order if d in used_days]
+        periods = sorted(list(used_periods))
+        
+        grid = {day: {p: None for p in periods} for day in days}
+        
+        for cell in cells:
+            if cell.day in days and cell.period in periods:
+                grid[cell.day][cell.period] = {
+                    'subject': cell.subject.name if cell.subject else 'N/A',
+                    'faculty': cell.faculty.name if cell.faculty else 'N/A',
+                    'room': cell.room.code if cell.room else 'N/A',
+                    'is_break': cell.is_break
+            'structure': {
+                'days': days,  # DYNAMIC!
+                'periods': periods  # DYNAMIC!
+            },
+            'grid': grid
+        }
+
+    @staticmethod
+    def generate_pdf(data):
+        """Render PDF from JSON schema with beautiful styling"""
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=landscape(A4),
+                              rightMargin=30, leftMargin=30,
+                              topMargin=30, bottomMargin=30)
+        
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Beautiful Title with gradient-like color
+        title_style = ParagraphStyle('CustomTitle', 
+                                     parent=styles['Heading1'], 
+                                     fontSize=20, 
+                                     textColor=colors.HexColor('#1e40af'),
+                                     alignment=TA_CENTER, 
+                                     spaceAfter=6,
+                                     fontName='Helvetica-Bold')
+        elements.append(Paragraph(data['meta']['title'], title_style))
+        
+        # Elegant Subtitle
+        subtitle_style = ParagraphStyle('CustomSubtitle', 
+                                       parent=styles['Normal'], 
+                                       fontSize=11, 
+                                       textColor=colors.HexColor('#64748b'), 
+                                       alignment=TA_CENTER, 
+                                       spaceAfter=24)
+        elements.append(Paragraph(data['meta']['subtitle'], subtitle_style))
+        
+        # Table Data - DYNAMIC grid
+        days = data['structure']['days']
+        periods = data['structure']['periods']
+        grid = data['grid']
+        
+        # Header row with day names
+        table_data = [['Period'] + days]
+        
+        # Data rows - only periods that exist
+        for p in periods:
+            row = [f'P{p}']
+            for day in days:
+                cell = grid[day].get(p)
+                if cell:
+                    if cell['is_break']:
+                        text = "RECESS"
+                    else:
+                        text = f"{cell['subject']}\\n{cell['faculty']}\\n{cell['room']}"
+                else:
+                    text = "-"
+                row.append(text)
+            table_data.append(row)
+            
+        # Dynamic column widths based on number of days
+        num_days = len(days)
+        available_width = 10.5 * inch  # Total available width
+        period_col_width = 0.7 * inch
+        day_col_width = (available_width - period_col_width) / num_days
+        
+        col_widths = [period_col_width] + [day_col_width] * num_days
+        
+        # Beautiful Table Styling
+        table = Table(table_data, colWidths=col_widths)
+        
+        style_commands = [
+            # Header styling - gradient blue
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            
+            # Period column styling
+            ('BACKGROUND', (0, 1), (0, -1), colors.HexColor('#f1f5f9')),
+            ('FONTNAME', (0, 1), (0, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 1), (0, -1), 9),
+            ('ALIGN', (0, 1), (0, -1), 'CENTER'),
+            
+            # Data cells
+            ('FONTSIZE', (1, 1), (-1, -1), 8),
+            ('ALIGN', (1, 1), (-1, -1), 'CENTER'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+            
+            # Grid and borders
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+            ('BOX', (0, 0), (-1, -1), 1.5, colors.HexColor('#64748b')),
+            ('LINEBELOW', (0, 0), (-1, 0), 2, colors.HexColor('#1e40af')),
+        ]
+        
+        # Highlight RECESS cells
+        for row_idx, row in enumerate(table_data[1:], start=1):
+            for col_idx, cell in enumerate(row[1:], start=1):
+                if cell == "RECESS":
+                    style_commands.append(('BACKGROUND', (col_idx, row_idx), (col_idx, row_idx), colors.HexColor('#fef3c7')))
+                    style_commands.append(('TEXTCOLOR', (col_idx, row_idx), (col_idx, row_idx), colors.HexColor('#92400e')))
+                    style_commands.append(('FONTNAME', (col_idx, row_idx), (col_idx, row_idx), 'Helvetica-Bold'))
+        
+        table.setStyle(TableStyle(style_commands))
+        
+        elements.append(table)
+        
+        # Footer with status badge
+        elements.append(Spacer(1, 0.4*inch))
+        status_color = '#10b981' if data['meta']['status'] == 'APPROVED' else '#6b7280'
+        footer_text = f'<font color="{status_color}">● {data["meta"]["status"]}</font> | Generated by EduGrid'
+        footer_style = ParagraphStyle('Footer', 
+                                     parent=styles['Normal'], 
+                                     fontSize=9, 
+                                     textColor=colors.HexColor('#64748b'), 
+                                     alignment=TA_CENTER)
+        elements.append(Paragraph(footer_text, footer_style))
+        
+        doc.build(elements)
+        buffer.seek(0)
+        return buffer.getvalue()
+
+    @staticmethod
+    def generate_xlsx(data):
+        """Render Excel from JSON schema"""
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Timetable"
+        
+        # Styles
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+        center_align = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        thin_border = Border(left=Side(style='thin'), right=Side(style='thin'), top=Side(style='thin'), bottom=Side(style='thin'))
+        
+        # Title
+        ws.merge_cells('A1:G1')
+        ws['A1'] = data['meta']['title']
+        ws['A1'].font = Font(bold=True, size=14)
+        ws['A1'].alignment = center_align
+        
+        ws.merge_cells('A2:G2')
+        ws['A2'] = data['meta']['subtitle']
+        ws['A2'].font = Font(italic=True, size=10, color="6B7280")
+        ws['A2'].alignment = center_align
+        
+        # Headers
+        days = data['structure']['days']
+        periods = data['structure']['periods']
+        grid = data['grid']
+        
+        ws['A4'] = 'Period'
+        ws['A4'].fill = header_fill
+        ws['A4'].font = header_font
+        ws['A4'].alignment = center_align
+        
+        for idx, day in enumerate(days, start=2):
+            cell = ws.cell(row=4, column=idx)
+            cell.value = day
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = center_align
+            
+        # Data
+        for p_idx, p in enumerate(periods, start=5):
+            ws.cell(row=p_idx, column=1, value=f'P{p}').alignment = center_align
+            
+            for d_idx, day in enumerate(days, start=2):
+                cell_data = grid[day][p]
+                cell = ws.cell(row=p_idx, column=d_idx)
+                
+                if cell_data:
+                    if cell_data['is_break']:
+                        cell.value = "RECESS"
+                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+                    else:
+                        cell.value = f"{cell_data['subject']}\n{cell_data['faculty']}\n{cell_data['room']}"
+                else:
+                    cell.value = "-"
+                
+                cell.alignment = center_align
+                cell.border = thin_border
+                
+        # Dimensions
+        ws.column_dimensions['A'].width = 10
+        for col in range(2, 9):
+            ws.column_dimensions[get_column_letter(col)].width = 25
+            
+        buffer = BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+        return buffer.getvalue()
+
+    @classmethod
+    def get_export_file(cls, timetable, format):
+        """Get cached export file or generate new one"""
+        path = cls.get_export_path(timetable, format)
+        
+        if default_storage.exists(path):
+            return default_storage.open(path).read()
+            
+        # Generate new
+        data = cls.generate_json_schema(timetable)
+        
+        if format == 'pdf':
+            content = cls.generate_pdf(data)
+        elif format == 'xlsx':
+            content = cls.generate_xlsx(data)
+        else:
+            raise ValueError(f"Unsupported format: {format}")
+            
+        # Save to cache
+        default_storage.save(path, ContentFile(content))
+        return content
+
+    @classmethod
+    def generate_bulk_zip(cls, timetables):
+        """Generate ZIP containing all timetables organized by folder structure"""
+        buffer = BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            for timetable in timetables:
+                # Folder structure: batches/Year X/Section Y/timetable.pdf
+                year = f"Year {timetable.batch.year}" if timetable.batch.year else "Unknown Year"
+                section = timetable.batch.section or "No Section"
+                filename = f"{timetable.batch.code}_Semester{timetable.semester}.pdf"
+                
+                # Get PDF content
+                pdf_content = cls.get_export_file(timetable, 'pdf')
+                
+                # Add to ZIP
+                zip_path = f"batches/{year}/{section}/{filename}"
+                zip_file.writestr(zip_path, pdf_content)
+                
+                # Also add Excel
+                xlsx_content = cls.get_export_file(timetable, 'xlsx')
+                xlsx_filename = filename.replace('.pdf', '.xlsx')
+                zip_path_xlsx = f"batches/{year}/{section}/{xlsx_filename}"
+                zip_file.writestr(zip_path_xlsx, xlsx_content)
+                
+        buffer.seek(0)
+        return buffer.getvalue()

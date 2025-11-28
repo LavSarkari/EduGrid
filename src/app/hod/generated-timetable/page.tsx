@@ -3,7 +3,9 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { timetablesAPI, batchesAPI } from "@/lib/api";
+import { timetableEditAPI } from "@/lib/api-edit";
 import Controls from "./Controls";
+import EditableCell from "./EditableCell";
 
 export default function HoDGeneratedTimetablePage() {
   const searchParams = useSearchParams();
@@ -16,6 +18,8 @@ export default function HoDGeneratedTimetablePage() {
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [filterBatch, setFilterBatch] = useState<string>("");
   const [approving, setApproving] = useState<number | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [editingCell, setEditingCell] = useState<{ day: string; period: number; cellId: number } | null>(null);
 
   useEffect(() => {
     loadData();
@@ -36,11 +40,20 @@ export default function HoDGeneratedTimetablePage() {
   }, [timetableId, timetables, draftTimetables]);
 
   const filteredTimetables = filterBatch
-    ? timetables.filter((t) => t.batch_id === parseInt(filterBatch) || t.batch?.id === parseInt(filterBatch))
+    ? timetables.filter((t) => {
+      const filterId = parseInt(filterBatch);
+      const match = t.batch_id === filterId ||
+        t.batch?.id === filterId ||
+        t.batch === filterId;
+      return match;
+    })
     : timetables;
 
   const filteredDrafts = filterBatch
-    ? draftTimetables.filter((t) => t.batch_id === parseInt(filterBatch) || t.batch?.id === parseInt(filterBatch))
+    ? draftTimetables.filter((t) => {
+      const filterId = parseInt(filterBatch);
+      return t.batch_id === filterId || t.batch?.id === filterId || t.batch === filterId;
+    })
     : draftTimetables;
 
   const loadData = async () => {
@@ -63,7 +76,15 @@ export default function HoDGeneratedTimetablePage() {
   const loadTimetableDetails = async (id: number) => {
     try {
       const data = await timetablesAPI.getById(id);
-      setSelectedTimetable(data);
+      // Handle nested response from backend { timetable: ..., cells: ... }
+      if (data.timetable && data.cells) {
+        setSelectedTimetable({
+          ...data.timetable,
+          cells: data.cells
+        });
+      } else {
+        setSelectedTimetable(data);
+      }
     } catch (err) {
       console.error("Failed to load timetable details:", err);
     }
@@ -97,24 +118,7 @@ export default function HoDGeneratedTimetablePage() {
 
     setApproving(id);
     try {
-      // We use approveAlternative to ensure other drafts for same batch are cleaned up
-      // But we need to know other draft IDs for this batch?
-      // Actually, the backend 'approve_timetable_alternative' handles cleanup automatically based on batch/semester.
-      // So we can just call it with the ID.
-      // Wait, api.approveAlternative takes (id, idsToDelete).
-      // Let's use api.approve(id) if it exists or just call the endpoint.
-      // Checking api.ts... approve(id) calls PATCH /approve/. 
-      // approveAlternative calls POST /approve/ with body.
-      // The backend view 'approve_timetable_alternative' expects POST but doesn't strictly require body for cleanup logic?
-      // Let's look at backend views.py again.
-      // It says: "DELETE all other DRAFT timetables for same batch and semester".
-      // So we don't need to pass idsToDelete explicitly if the backend handles it.
-      // But api.ts approveAlternative sends { alternatives_to_delete }.
-      // Let's use api.approveAlternative(id, []) for now, assuming backend handles the rest.
-
       await timetablesAPI.approveAlternative(id, []);
-
-      // Refresh data to move from draft to approved
       await loadData();
       alert('Timetable approved successfully!');
     } catch (err: any) {
@@ -141,6 +145,42 @@ export default function HoDGeneratedTimetablePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleExport = async (format: 'pdf' | 'xlsx') => {
+    if (!selectedTimetable) return;
+    try {
+      await timetablesAPI.exportSingle(selectedTimetable.id, format);
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Failed to export timetable');
+    }
+  };
+
+  const handleCellEdit = (cellId: number, day: string, period: number) => {
+    if (!editMode) return;
+    setEditingCell({ day, period, cellId });
+  };
+
+  const handleCellSave = async (teacherId: number, subjectId?: number) => {
+    if (!editingCell) return;
+
+    try {
+      await timetableEditAPI.updateCell(selectedTimetable.id, editingCell.cellId, {
+        teacher_id: teacherId,
+        subject_id: subjectId
+      });
+      await loadTimetableDetails(selectedTimetable.id);
+      setEditingCell(null);
+      alert('✅ Cell updated successfully!');
+    } catch (error: any) {
+      console.error('Failed to save cell:', error);
+      throw error;
+    }
+  };
+
+  const handleCellCancel = () => {
+    setEditingCell(null);
   };
 
   // Extract dynamic days and periods from actual timetable data
@@ -178,6 +218,7 @@ export default function HoDGeneratedTimetablePage() {
       if (grid[cell.day] && grid[cell.day][cell.period] !== undefined) {
         if (cell.is_break) {
           grid[cell.day][cell.period] = {
+            cellId: cell.id,
             is_break: true,
             subject: "Recess",
             room: "",
@@ -185,6 +226,7 @@ export default function HoDGeneratedTimetablePage() {
           };
         } else {
           grid[cell.day][cell.period] = {
+            cellId: cell.id,
             subject: cell.subject_name || cell.subject?.name || "N/A",
             room: cell.room_code || cell.room?.code || "N/A",
             faculty: cell.faculty_name || cell.faculty?.name || "N/A",
@@ -222,6 +264,36 @@ export default function HoDGeneratedTimetablePage() {
               Flush All
             </button>
           )}
+          {selectedTimetable && (
+            <>
+              <button
+                onClick={() => handleExport('pdf')}
+                className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
+                title="Export as PDF"
+              >
+                📄 PDF
+              </button>
+              <button
+                onClick={() => handleExport('xlsx')}
+                className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
+                title="Export as Excel"
+              >
+                📊 Excel
+              </button>
+            </>
+          )}
+          {selectedTimetable && (
+            <button
+              onClick={() => {
+                setEditMode(!editMode);
+                setEditingCell(null);
+              }}
+              className={`px-4 py-2 rounded-lg transition-colors text-sm font-medium flex items-center gap-2 ${editMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 text-blue-600 hover:bg-blue-50'
+                }`}
+            >
+              {editMode ? '✓ Done Editing' : '✏️ Edit Timetable'}
+            </button>
+          )}
           <Controls
             batches={batches}
             selectedBatch={filterBatch}
@@ -247,7 +319,10 @@ export default function HoDGeneratedTimetablePage() {
                 onMouseLeave={() => setHoveredId(null)}
               >
                 <div className="font-medium text-amber-900">{t.title || `Draft #${t.id}`}</div>
-                <div className="text-xs text-amber-700 mt-1">{t.batch_code || t.batch?.code}</div>
+                <div className="text-xs text-amber-700 mt-1">
+                  {t.batch_code || t.batch?.code}
+                  {(t.batch_year || t.batch?.year) && ` • Year ${t.batch_year || t.batch?.year}`}
+                </div>
                 <div className="text-xs text-amber-600">Score: {t.quality_score?.toFixed(1)}</div>
 
                 <div className="flex gap-2 mt-3">
@@ -288,7 +363,10 @@ export default function HoDGeneratedTimetablePage() {
                 onMouseLeave={() => setHoveredId(null)}
               >
                 <div className="font-medium">{t.title || `Timetable #${t.id}`}</div>
-                <div className="text-xs opacity-80 mt-1">{t.batch_code || t.batch?.code}</div>
+                <div className="text-xs opacity-80 mt-1">
+                  {t.batch_code || t.batch?.code}
+                  {(t.batch_year || t.batch?.year) && ` • Year ${t.batch_year || t.batch?.year}`}
+                </div>
                 {t.week && <div className="text-xs opacity-80">{t.week}</div>}
 
                 {hoveredId === t.id && (
@@ -306,6 +384,7 @@ export default function HoDGeneratedTimetablePage() {
             ))}
           </div>
         ) : (
+
           timetables.length === 0 && draftTimetables.length === 0 && (
             <div className="card p-8 text-center text-muted">
               No timetables found. Create one to get started.
@@ -316,6 +395,7 @@ export default function HoDGeneratedTimetablePage() {
 
       {selectedTimetable && (
         <div className="overflow-x-auto mt-8">
+
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold flex items-center gap-2">
@@ -351,34 +431,53 @@ export default function HoDGeneratedTimetablePage() {
               {days.map((d) => (
                 <tr key={d}>
                   <td className="p-2 border-b border-border font-medium">{d}</td>
-                  {periods.map((p) => (
-                    <td
-                      key={`${d}-${p}`}
-                      className="p-3 border-b border-l border-border align-top"
-                    >
-                      {timetableGrid[d]?.[p] ? (
-                        timetableGrid[d][p].is_break ? (
-                          <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
-                            <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
-                          </div>
+                  {periods.map((p) => {
+                    const cellData = timetableGrid[d]?.[p];
+                    const isCurrentlyEditing = editingCell?.day === d && editingCell?.period === p;
+
+                    return (
+                      <td
+                        key={`${d}-${p}`}
+                        className="p-3 border-b border-l border-border align-top"
+                      >
+                        {cellData ? (
+                          editMode && selectedTimetable?.id ? (
+                            <EditableCell
+                              timetableId={selectedTimetable.id}
+                              cellId={cellData.cellId}
+                              day={d}
+                              period={p}
+                              cell={cellData}
+                              isEditing={isCurrentlyEditing}
+                              onEdit={() => handleCellEdit(cellData.cellId, d, p)}
+                              onSave={handleCellSave}
+                              onCancel={handleCellCancel}
+                            />
+                          ) : (
+                            cellData.is_break ? (
+                              <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
+                                <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="font-medium text-sm text-primary">
+                                  {cellData.subject}
+                                </div>
+                                <div className="text-xs text-muted">
+                                  {cellData.room}
+                                </div>
+                                <div className="text-xs text-muted">
+                                  {cellData.faculty}
+                                </div>
+                              </>
+                            )
+                          )
                         ) : (
-                          <>
-                            <div className="font-medium text-sm text-primary">
-                              {timetableGrid[d][p].subject}
-                            </div>
-                            <div className="text-xs text-muted">
-                              {timetableGrid[d][p].room}
-                            </div>
-                            <div className="text-xs text-muted">
-                              {timetableGrid[d][p].faculty}
-                            </div>
-                          </>
-                        )
-                      ) : (
-                        <div className="text-xs text-muted">—</div>
-                      )}
-                    </td>
-                  ))}
+                          <div className="text-xs text-muted">—</div>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -388,4 +487,3 @@ export default function HoDGeneratedTimetablePage() {
     </div>
   );
 }
-
