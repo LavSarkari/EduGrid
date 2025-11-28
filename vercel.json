@@ -2,11 +2,11 @@
     "version": 2,
     "builds": [
         {
-            "src": "backend/edugrid_backend/wsgi.py",
+            "src": "backend/wsgi.py",
             "use": "@vercel/python",
             "config": {
                 "maxLambdaSize": "15mb",
-                "runtime": "python3.9"
+                "runtime": "python3.12"
             }
         },
         {
@@ -17,15 +17,15 @@
     "routes": [
         {
             "src": "/django-admin/(.*)",
-            "dest": "backend/edugrid_backend/wsgi.py"
+            "dest": "backend/wsgi.py"
         },
         {
             "src": "/static/(.*)",
-            "dest": "backend/edugrid_backend/wsgi.py"
+            "dest": "backend/wsgi.py"
         },
         {
             "src": "/api/(.*)",
-            "dest": "backend/edugrid_backend/wsgi.py"
+            "dest": "backend/wsgi.py"
         },
         {
             "src": "/(.*)",
