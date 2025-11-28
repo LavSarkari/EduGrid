@@ -94,6 +94,7 @@ edugrid/
 
 ## 📚 Documentation
 
+- [**User Guide**](docs/USER_GUIDE.md) - 📘 **Start Here!**
 - [API Reference](docs/API.md)
 - [Setup Guide](docs/SETUP.md)
 - [Demo Guide](docs/DEMO.md)

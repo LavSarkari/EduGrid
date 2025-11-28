@@ -2,6 +2,7 @@
 Timetable Views with Multi-Alternative Generation Support
 """
 from rest_framework import status
+from datetime import datetime
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -592,3 +593,67 @@ def get_constraint_report(request, timetable_id):
         return Response(serializer.data, status=status.HTTP_200_OK)
     except GenerationConstraintReport.DoesNotExist:
         return Response({'error': 'Constraint report not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def export_my_schedule(request):
+    """
+    Export the current user's (teacher's) consolidated schedule as PDF
+    """
+    if request.user.role != 'teacher':
+        return Response({'error': 'Only teachers can export their schedule'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        from .services.export_service import TimetableExportService
+        
+        # 1. Get all approved timetables
+        timetables = Timetable.objects.filter(
+            is_approved=True,
+            is_active=True
+        ).select_related('batch', 'batch__department')
+        
+        if not timetables.exists():
+            return Response({'error': 'No approved timetables found'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 2. Generate teacher schedules using the service
+        # This returns a dict: { 'Teacher Name': { ...data... } }
+        teacher_schedules = TimetableExportService._generate_teacher_schedules(timetables)
+        
+        # 3. Find the current user's schedule
+        # We need to match by name. The service uses faculty.name.
+        # Ideally we should match by ID, but the service is built around names for bulk export.
+        # Let's try to find a match.
+        user_full_name = request.user.full_name
+        
+        # Fallback: if full_name doesn't match, try to find by email if possible, 
+        # but the service keys are names.
+        # Let's assume full_name matches for now.
+        
+        my_schedule_data = teacher_schedules.get(user_full_name)
+        
+        if not my_schedule_data:
+            # Try partial match or case insensitive
+            for name, data in teacher_schedules.items():
+                if name.lower() == user_full_name.lower():
+                    my_schedule_data = data
+                    break
+        
+        if not my_schedule_data:
+             return Response({'error': f'No schedule data found for {user_full_name}'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 4. Generate PDF
+        pdf_content = TimetableExportService.generate_pdf(my_schedule_data)
+        
+        # 5. Return response
+        from django.http import HttpResponse
+        response = HttpResponse(pdf_content, content_type='application/pdf')
+        filename = f"My_Schedule_{datetime.now().strftime('%Y%m%d')}.pdf"
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+

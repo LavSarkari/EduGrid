@@ -6,11 +6,12 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Home, Calendar, FileText, Settings, LogOut, GraduationCap, AlertTriangle, HelpCircle, UserCheck, Download } from "lucide-react";
+import { Home, Calendar, FileText, Settings, LogOut, GraduationCap, AlertTriangle, HelpCircle, UserCheck, Download, Upload } from "lucide-react";
 
 const nav = [
   { href: "/hod/dashboard", label: "Dashboard", icon: Home },
   { href: "/hod/edit-data", label: "Edit Data", icon: FileText },
+  { href: "/hod/import-data", label: "Import Data", icon: Upload },
   { href: "/hod/create-timetable", label: "Create Timetable", icon: Calendar },
   { href: "/hod/generated-timetable", label: "Generated Timetables", icon: GraduationCap },
   { href: "/hod/export", label: "Export Timetables", icon: Download },

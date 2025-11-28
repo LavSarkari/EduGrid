@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { Info } from "lucide-react";
+import { API_BASE_URL } from "@/lib/constants";
 
 interface Teacher {
     id: number;
@@ -44,7 +45,7 @@ export default function TeacherManagementPage() {
         setLoading(true);
         try {
             const token = localStorage.getItem('access_token');
-            const response = await fetch('http://localhost:8000/api/v1/accounts/teachers/', {
+            const response = await fetch(`${API_BASE_URL}/accounts/teachers/`, {
                 headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
@@ -111,7 +112,7 @@ export default function TeacherManagementPage() {
 
         try {
             const token = localStorage.getItem('access_token');
-            const response = await fetch(`http://localhost:8000/api/v1/accounts/teachers/${editingTeacher.faculty_id}/`, {
+            const response = await fetch(`${API_BASE_URL}/accounts/teachers/${editingTeacher.faculty_id}/`, {
                 method: 'PUT',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -149,7 +150,7 @@ export default function TeacherManagementPage() {
 
         try {
             const token = localStorage.getItem('access_token');
-            const response = await fetch(`http://localhost:8000/api/v1/accounts/teachers/${faculty_id}/remove/`, {
+            const response = await fetch(`${API_BASE_URL}/accounts/teachers/${faculty_id}/remove/`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${token}`

@@ -68,6 +68,7 @@ urlpatterns = [
     # EXPORT MUST BE FIRST! (Before any pattern with <int:timetable_id>)
     path('export/<int:timetable_id>/', export_timetable_direct, name='export-single-timetable'),
     path('export/bulk/', views_export.export_bulk_timetables, name='export-bulk-timetables'),
+    path('export/me/', views.export_my_schedule, name='export-my-schedule'),
     
     # Test routes
     path('test-export/<int:id>/', lambda request, id: HttpResponse(f"OK {id}")),

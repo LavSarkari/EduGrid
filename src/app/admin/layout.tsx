@@ -7,6 +7,7 @@ import { Home, Users, Upload, CalendarClock, Table, HelpCircle, LogOut, Settings
 const nav = [
   { href: "/admin/dashboard", label: "Home", icon: Home },
   { href: "/admin/input-data", label: "Input Data", icon: Upload },
+  { href: "/admin/import-data", label: "Import Data", icon: Upload },
   { href: "/admin/create-timetable", label: "Generate Timetable", icon: CalendarClock },
   { href: "/admin/generated-timetable", label: "View Timetable", icon: Table },
   { href: "/admin/users", label: "Faculty & Batches", icon: Users },

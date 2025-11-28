@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Home, Users, GraduationCap, Settings, LogOut } from "lucide-react";
+import { Home, Users, GraduationCap, Settings, LogOut, HelpCircle } from "lucide-react";
 
 const nav = [
   { href: "/university-admin/dashboard", label: "Dashboard", icon: Home },
   { href: "/university-admin/hods", label: "Manage HoDs", icon: Users },
   { href: "/university-admin/courses", label: "Courses", icon: GraduationCap },
   { href: "/university-admin/settings", label: "Settings", icon: Settings },
+  { href: "/university-admin/help", label: "Help", icon: HelpCircle },
 ];
 
 export default function UniversityAdminLayout({

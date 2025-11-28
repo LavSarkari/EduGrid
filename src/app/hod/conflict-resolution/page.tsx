@@ -6,6 +6,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import Toast from '@/components/Toast'
 import { timetablesAPI, batchesAPI } from '@/lib/api'
 import { CheckCircle, XCircle, Lightbulb, PartyPopper } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/constants';
 
 interface Conflict {
   type: string
@@ -66,7 +67,7 @@ export default function ConflictResolutionPage() {
 
     setLoading(true)
     try {
-      const response = await fetch('http://localhost:8000/api/v1/timetables/check-conflicts/', {
+      const response = await fetch(`${API_BASE_URL}/timetables/check-conflicts/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

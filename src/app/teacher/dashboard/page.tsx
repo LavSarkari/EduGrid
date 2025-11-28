@@ -5,6 +5,8 @@ import { timetablesAPI } from "@/lib/api";
 import { useAuth } from "@/lib/hooks/useAuth";
 import LoadingSpinner from "@/components/LoadingSpinner";
 
+import Hero from "@/components/Hero";
+
 interface WorkloadStats {
   faculty_name: string;
   total_classes_per_week: number;
@@ -95,18 +97,17 @@ export default function TeacherDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Welcome Header with gradient */}
-      <div className="card bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 text-white border-0">
-        <div className="card-content p-6">
-          <h2 className="text-3xl font-bold mb-2">
-            Welcome back, {stats?.faculty_name || user?.email?.split('@')[0]}! 👋
-          </h2>
-          <p className="text-blue-50">Here's your teaching schedule at a glance</p>
-        </div>
-      </div>
+      {/* Hero Section */}
+      <Hero
+        badge="TEACHER PORTAL"
+        title={`Welcome back, ${stats?.faculty_name || user?.email?.split('@')[0]}!`}
+        subtitle="Manage your classes, view your schedule, and stay updated with your teaching workload."
+        primaryAction={{ href: "/teacher/approved", label: "View Timetable" }}
+        secondaryAction={{ href: "/teacher/settings", label: "Settings" }}
+      />
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div id="stats-section" className="grid gap-4 md:grid-cols-3">
         <div className="card hover:shadow-lg transition-shadow">
           <div className="card-header text-sm font-medium text-gray-600">Classes Today</div>
           <div className="card-content">
@@ -269,17 +270,37 @@ export default function TeacherDashboard() {
         </div>
         <div className="card-content">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <button className="p-4 border-2 border-blue-200 rounded-xl hover:bg-blue-50 hover:border-blue-400 transition-all group">
+            <button
+              onClick={async () => {
+                try {
+                  await timetablesAPI.exportMySchedule();
+                } catch (err: any) {
+                  alert("Failed to download schedule: " + err.message);
+                }
+              }}
+              className="p-4 border-2 border-blue-200 rounded-xl hover:bg-blue-50 hover:border-blue-400 transition-all group"
+            >
               <div className="text-3xl mb-2 group-hover:scale-110 transition-transform">📄</div>
               <div className="font-semibold text-sm">Download Schedule</div>
             </button>
 
-            <button className="p-4 border-2 border-green-200 rounded-xl hover:bg-green-50 hover:border-green-400 transition-all group">
+            <button
+              onClick={() => {
+                const statsSection = document.getElementById('stats-section');
+                if (statsSection) {
+                  statsSection.scrollIntoView({ behavior: 'smooth' });
+                }
+              }}
+              className="p-4 border-2 border-green-200 rounded-xl hover:bg-green-50 hover:border-green-400 transition-all group"
+            >
               <div className="text-3xl mb-2 group-hover:scale-110 transition-transform">📊</div>
               <div className="font-semibold text-sm">View Analytics</div>
             </button>
 
-            <button className="p-4 border-2 border-purple-200 rounded-xl hover:bg-purple-50 hover:border-purple-400 transition-all group">
+            <button
+              onClick={() => alert("No new notifications")}
+              className="p-4 border-2 border-purple-200 rounded-xl hover:bg-purple-50 hover:border-purple-400 transition-all group"
+            >
               <div className="text-3xl mb-2 group-hover:scale-110 transition-transform">🔔</div>
               <div className="font-semibold text-sm">Notifications</div>
             </button>

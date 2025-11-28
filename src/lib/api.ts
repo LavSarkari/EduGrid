@@ -757,6 +757,10 @@ export const timetablesAPI = {
     const query = params.toString() ? `?${params.toString()}` : '';
     return downloadFile(`/timetables/export/bulk/${query}`);
   },
+
+  exportMySchedule: async () => {
+    return downloadFile('/timetables/export/me/');
+  },
 };
 
 // Helper for downloading files with Auth headers
@@ -837,3 +841,39 @@ export const usersAPI = {
   },
 };
 
+
+// Import API
+export const importAPI = {
+  getTemplate: async (type: string) => {
+    return downloadFile(`/import/template/${type}/`);
+  },
+
+  preview: async (type: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    // We need to use fetch directly because apiRequest assumes JSON body
+    const token = getToken();
+    const response = await fetch(`${API_BASE}/import/preview/${type}/`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: response.statusText }));
+      throw new Error(error.detail || error.error || 'Upload failed');
+    }
+
+    return response.json();
+  },
+
+  confirm: async (type: string, data: any[]) => {
+    return apiRequest<{ message: string; count: number; errors?: string[] }>(`/import/confirm/${type}/`, {
+      method: 'POST',
+      body: JSON.stringify({ data }),
+    });
+  },
+};

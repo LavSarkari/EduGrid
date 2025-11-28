@@ -1,23 +1,15 @@
-export const metadata = { title: "Approved Timetables • EduGrid" };
-import { approvedTimetables } from "@/data/demo";
+import ApprovedTimetablesList from "./ApprovedTimetablesList";
 
-export default async function ApprovedForMe({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const sp = await searchParams;
-  const user = typeof sp?.user === "string" && sp.user.length > 0 ? sp.user : "teacher@college.edu";
-  const mine = approvedTimetables.filter((t) => t.assignedToEmails.includes(user));
+export const metadata = { title: "Approved Timetables • EduGrid" };
+
+export default function ApprovedForMe() {
   return (
-    <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Approved for Me</h2>
-      <div className="grid gap-4 md:grid-cols-3">
-        {mine.map((t) => (
-          <div key={t.id} className="card p-4 text-sm">
-            <div className="font-medium">{t.title}</div>
-            <div className="text-xs text-muted">Owner: {t.owner}</div>
-            <div className="text-xs text-muted">{t.week} • {t.updatedAt}</div>
-          </div>
-        ))}
-        {mine.length === 0 && <div className="text-sm text-muted">No approved timetables assigned yet.</div>}
+    <div className="space-y-6 h-full">
+      <div>
+        <h2 className="text-2xl font-bold text-gray-900">Approved Timetables</h2>
+        <p className="text-gray-500 text-sm mt-1">View full weekly schedules for all your courses</p>
       </div>
+      <ApprovedTimetablesList />
     </div>
   );
 }
