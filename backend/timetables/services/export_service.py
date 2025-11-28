@@ -53,10 +53,24 @@ class TimetableExportService:
         
         for cell in cells:
             if cell.day in days and cell.period in periods:
+                # Extract data safely
+                subject_name = 'N/A'
+                faculty_name = 'N/A'
+                room_code = 'N/A'
+                
+                if cell.subject:
+                    subject_name = getattr(cell.subject, 'name', str(cell.subject))
+                
+                if cell.faculty:
+                    faculty_name = getattr(cell.faculty, 'name', str(cell.faculty))
+                
+                if cell.room:
+                    room_code = getattr(cell.room, 'code', getattr(cell.room, 'name', str(cell.room)))
+                
                 grid[cell.day][cell.period] = {
-                    'subject': cell.subject.name if cell.subject else 'N/A',
-                    'faculty': cell.faculty.name if cell.faculty else 'N/A',
-                    'room': cell.room.code if cell.room else 'N/A',
+                    'subject': subject_name,
+                    'faculty': faculty_name,
+                    'room': room_code,
                     'is_break': cell.is_break
                 }
 
@@ -71,8 +85,8 @@ class TimetableExportService:
                 'generated_at': datetime.now().isoformat()
             },
             'structure': {
-                'days': days,  # DYNAMIC - only used days
-                'periods': periods  # DYNAMIC - only used periods
+                'days': days,
+                'periods': periods
             },
             'grid': grid
         }
@@ -97,20 +111,52 @@ class TimetableExportService:
                                         alignment=TA_CENTER, spaceAfter=20)
         elements.append(Paragraph(data['meta']['subtitle'], subtitle_style))
         
+        days = data['structure']['days']
+        periods = data['structure']['periods']
+        grid = data['grid']
+        
+        table_data = [['Period'] + days]
+        
+        # Build rows with smart period numbering (P1, P2, P3, RECESS, P4, P5...)
+        period_counter = 1
+        for p in periods:
+            # Check if this period is RECESS across all days
+            is_recess_row = all(
+                grid[day].get(p) and grid[day][p]['is_break']
+                for day in days
+            )
+            
+            # Use "RECESS" as label if break, else use sequential counter
+            if is_recess_row:
+                row_label = "RECESS"
+                # Don't increment counter for RECESS
+            else:
+                row_label = f'P{period_counter}'
+                period_counter += 1
+            
+            row = [row_label]
+            
+            for day in days:
+                cell = grid[day].get(p)
+                if cell:
+                    if cell['is_break']:
+                        text = "RECESS"
+                    else:
+                        text = f"{cell['subject']}\n{cell['faculty']}\n{cell['room']}"
+                else:
                     text = "-"
                 row.append(text)
             table_data.append(row)
         
-        # Dynamic column widths based on number of days
+        # Dynamic column widths
         num_days = len(days)
         period_col_width = 0.7 * inch
-        # Distribute remaining width among day columns
         day_col_width = (10.5 * inch - period_col_width) / num_days
         col_widths = [period_col_width] + [day_col_width] * num_days
             
         table = Table(table_data, colWidths=col_widths)
         
-        # Base table styling
+        # Base styling
         style_commands = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#3b82f6')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
@@ -126,22 +172,20 @@ class TimetableExportService:
             ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
         ]
         
-        # Add colors based on cell type - TEXT COLORS ONLY
+        # Add text colors based on content
         for row_idx in range(1, len(table_data)):
             for col_idx in range(1, len(table_data[0])):
                 cell_text = table_data[row_idx][col_idx]
                 
                 if cell_text == "RECESS":
-                    # RECESS - Orange/Brown bold text
+                    # RECESS - Bold orange/brown text
                     style_commands.append(('TEXTCOLOR', (col_idx, row_idx), (col_idx, row_idx), colors.HexColor('#d97706')))
                     style_commands.append(('FONTNAME', (col_idx, row_idx), (col_idx, row_idx), 'Helvetica-Bold'))
                 elif cell_text != "-" and ('Lab' in cell_text or 'LAB' in cell_text):
                     # Lab classes - Green text
                     style_commands.append(('TEXTCOLOR', (col_idx, row_idx), (col_idx, row_idx), colors.HexColor('#059669')))
-                # else: Regular classes keep default black text
         
         table.setStyle(TableStyle(style_commands))
-        
         elements.append(table)
         
         elements.append(Spacer(1, 0.3*inch))
@@ -195,15 +239,14 @@ class TimetableExportService:
             ws.cell(row=p_idx, column=1, value=f'P{p}').alignment = center_align
             
             for d_idx, day in enumerate(days, start=2):
-                cell_data = grid[day][p]
+                cell_data = grid[day].get(p)
                 cell = ws.cell(row=p_idx, column=d_idx)
                 
                 if cell_data:
                     if cell_data['is_break']:
                         cell.value = "RECESS"
-                        cell.fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
                     else:
-                        cell.value = f"{cell_data['subject']}\\n{cell_data['faculty']}\\n{cell_data['room']}"
+                        cell.value = f"{cell_data['subject']}\n{cell_data['faculty']}\n{cell_data['room']}"
                 else:
                     cell.value = "-"
                 
@@ -222,11 +265,7 @@ class TimetableExportService:
     @classmethod
     def get_export_file(cls, timetable, format):
         """Get cached export file or generate new one"""
-        # CACHE DISABLED FOR TESTING - always generate fresh
-        # path = cls.get_export_path(timetable, format)
-        # if default_storage.exists(path):
-        #     return default_storage.open(path).read()
-            
+        # Cache disabled - always generate fresh
         data = cls.generate_json_schema(timetable)
         
         if format == 'pdf':
@@ -236,15 +275,14 @@ class TimetableExportService:
         else:
             raise ValueError(f"Unsupported format: {format}")
             
-        # Skip saving to cache for now
-        # default_storage.save(path, ContentFile(content))
         return content
 
     @classmethod
     def generate_bulk_zip(cls, timetables):
-        """Generate ZIP containing all timetables"""
+        """Generate ZIP containing all timetables + teacher schedules + lab schedules"""
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            # 1. Batch Timetables
             for timetable in timetables:
                 year = f"Year {timetable.batch.year}" if timetable.batch.year else "Unknown Year"
                 section = timetable.batch.section or "No Section"
@@ -258,6 +296,138 @@ class TimetableExportService:
                 xlsx_filename = filename.replace('.pdf', '.xlsx')
                 zip_path_xlsx = f"batches/{year}/{section}/{xlsx_filename}"
                 zip_file.writestr(zip_path_xlsx, xlsx_content)
+            
+            # 2. Teacher Timetables
+            teacher_schedules = cls._generate_teacher_schedules(timetables)
+            for teacher_name, schedule_data in teacher_schedules.items():
+                safe_name = teacher_name.replace('/', '-').replace('\\', '-')
+                
+                pdf_content = cls.generate_pdf(schedule_data)
+                zip_file.writestr(f"teachers/{safe_name}.pdf", pdf_content)
+                
+                xlsx_content = cls.generate_xlsx(schedule_data)
+                zip_file.writestr(f"teachers/{safe_name}.xlsx", xlsx_content)
+            
+            # 3. Lab/Room Timetables
+            lab_schedules = cls._generate_lab_schedules(timetables)
+            for lab_name, schedule_data in lab_schedules.items():
+                safe_name = lab_name.replace('/', '-').replace('\\', '-')
+                
+                pdf_content = cls.generate_pdf(schedule_data)
+                zip_file.writestr(f"labs/{safe_name}.pdf", pdf_content)
+                
+                xlsx_content = cls.generate_xlsx(schedule_data)
+                zip_file.writestr(f"labs/{safe_name}.xlsx", xlsx_content)
                 
         buffer.seek(0)
         return buffer.getvalue()
+    
+    @classmethod
+    def _generate_teacher_schedules(cls, timetables):
+        """Generate teacher-wise schedules from all timetables"""
+        from collections import defaultdict
+        teacher_data = defaultdict(lambda: defaultdict(dict))
+        
+        # Collect all cells for each teacher
+        for timetable in timetables:
+            cells = TimetableCell.objects.filter(timetable=timetable).select_related(
+                'subject', 'faculty', 'room', 'timetable__batch'
+            )
+            
+            for cell in cells:
+                if cell.faculty and not cell.is_break:
+                    teacher_name = cell.faculty.name
+                    day = cell.day
+                    period = cell.period
+                    
+                    # Store which batch this teacher teaches
+                    teacher_data[teacher_name][day][period] = {
+                        'subject': cell.subject.name if cell.subject else 'N/A',
+                        'batch': timetable.batch.code,
+                        'room': cell.room.code if cell.room else 'N/A',
+                        'is_break': False
+                    }
+        
+        # Convert to export format
+        schedules = {}
+        for teacher_name, days_data in teacher_data.items():
+            # Determine dynamic days and periods
+            days = sorted(set(days_data.keys()), key=lambda d: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].index(d))
+            periods = sorted(set(p for day_periods in days_data.values() for p in day_periods.keys()))
+            
+            grid = {day: {p: None for p in periods} for day in days}
+            for day, periods_dict in days_data.items():
+                for period, data in periods_dict.items():
+                    grid[day][period] = {
+                        'subject': data['subject'],
+                        'faculty': data['batch'],  # Show batch instead of faculty name
+                        'room': data['room'],
+                        'is_break': data['is_break']
+                    }
+            
+            schedules[teacher_name] = {
+                'meta': {
+                    'title': f"Teacher Schedule - {teacher_name}",
+                    'subtitle': f"Generated on {datetime.now().strftime('%B %d, %Y')}",
+                    'status': 'APPROVED'
+                },
+                'structure': {'days': days, 'periods': periods},
+                'grid': grid
+            }
+        
+        return schedules
+    
+    @classmethod
+    def _generate_lab_schedules(cls, timetables):
+        """Generate lab/room-wise schedules from all timetables"""
+        from collections import defaultdict
+        lab_data = defaultdict(lambda: defaultdict(dict))
+        
+        # Collect all cells for each lab
+        for timetable in timetables:
+            cells = TimetableCell.objects.filter(timetable=timetable).select_related(
+                'subject', 'faculty', 'room', 'timetable__batch'
+            )
+            
+            for cell in cells:
+                if cell.room and not cell.is_break:
+                    lab_name = cell.room.code
+                    day = cell.day
+                    period = cell.period
+                    
+                    # Store which batch uses this lab
+                    lab_data[lab_name][day][period] = {
+                        'subject': cell.subject.name if cell.subject else 'N/A',
+                        'batch': timetable.batch.code,
+                        'faculty': cell.faculty.name if cell.faculty else 'N/A',
+                        'is_break': False
+                    }
+        
+        # Convert to export format
+        schedules = {}
+        for lab_name, days_data in lab_data.items():
+            # Determine dynamic days and periods
+            days = sorted(set(days_data.keys()), key=lambda d: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].index(d))
+            periods = sorted(set(p for day_periods in days_data.values() for p in day_periods.keys()))
+            
+            grid = {day: {p: None for p in periods} for day in days}
+            for day, periods_dict in days_data.items():
+                for period, data in periods_dict.items():
+                    grid[day][period] = {
+                        'subject': f"{data['batch']} - {data['subject']}",  # Show batch + subject
+                        'faculty': data['faculty'],
+                        'room': '',  # Room is already the lab name
+                        'is_break': data['is_break']
+                    }
+            
+            schedules[lab_name] = {
+                'meta': {
+                    'title': f"Lab Schedule - {lab_name}",
+                    'subtitle': f"Generated on {datetime.now().strftime('%B %d, %Y')}",
+                    'status': 'APPROVED'
+                },
+                'structure': {'days': days, 'periods': periods},
+                'grid': grid
+            }
+        
+        return schedules

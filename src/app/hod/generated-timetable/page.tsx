@@ -6,6 +6,7 @@ import { timetablesAPI, batchesAPI } from "@/lib/api";
 import { timetableEditAPI } from "@/lib/api-edit";
 import Controls from "./Controls";
 import EditableCell from "./EditableCell";
+import { Download, FileText, FileSpreadsheet, Trash2, Edit, Check, File, AlertTriangle } from "lucide-react";
 
 export default function HoDGeneratedTimetablePage() {
   const searchParams = useSearchParams();
@@ -202,6 +203,32 @@ export default function HoDGeneratedTimetablePage() {
 
   const { days, periods } = getDaysAndPeriods();
 
+  // Generate period labels: P1, P2, P3, RECESS, P4, P5...
+  const getPeriodLabels = () => {
+    if (!selectedTimetable?.cells) return periods;
+
+    const labels: (string | number)[] = [];
+    let periodCounter = 1;
+
+    periods.forEach((p) => {
+      // Check if ALL cells in this period are breaks
+      const isRecessPeriod = selectedTimetable.cells
+        .filter((c: any) => c.period === p)
+        .every((c: any) => c.is_break);
+
+      if (isRecessPeriod) {
+        labels.push('RECESS');
+      } else {
+        labels.push(periodCounter);
+        periodCounter++;
+      }
+    });
+
+    return labels;
+  };
+
+  const periodLabels = getPeriodLabels();
+
   // Build timetable grid from cells
   const buildTimetableGrid = () => {
     if (!selectedTimetable?.cells) return {};
@@ -254,13 +281,7 @@ export default function HoDGeneratedTimetablePage() {
               onClick={handleFlushAll}
               className="px-4 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium flex items-center gap-2"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18"></path>
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-                <line x1="10" y1="11" x2="10" y2="17"></line>
-                <line x1="14" y1="11" x2="14" y2="17"></line>
-              </svg>
+              <Trash2 className="h-4 w-4" />
               Flush All
             </button>
           )}
@@ -271,14 +292,14 @@ export default function HoDGeneratedTimetablePage() {
                 className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
                 title="Export as PDF"
               >
-                📄 PDF
+                <FileText className="h-4 w-4" /> PDF
               </button>
               <button
                 onClick={() => handleExport('xlsx')}
                 className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
                 title="Export as Excel"
               >
-                📊 Excel
+                <FileSpreadsheet className="h-4 w-4" /> Excel
               </button>
             </>
           )}
@@ -291,7 +312,7 @@ export default function HoDGeneratedTimetablePage() {
               className={`px-4 py-2 rounded-lg transition-colors text-sm font-medium flex items-center gap-2 ${editMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-blue-200 text-blue-600 hover:bg-blue-50'
                 }`}
             >
-              {editMode ? '✓ Done Editing' : '✏️ Edit Timetable'}
+              {editMode ? <><Check className="h-4 w-4" /> Done Editing</> : <><Edit className="h-4 w-4" /> Edit Timetable</>}
             </button>
           )}
           <Controls
@@ -306,7 +327,7 @@ export default function HoDGeneratedTimetablePage() {
       {filteredDrafts.length > 0 && (
         <div className="space-y-4">
           <h3 className="text-lg font-medium text-amber-700 flex items-center gap-2">
-            <span className="bg-amber-100 p-1 rounded">📝</span> Draft Timetables
+            <span className="bg-amber-100 p-1 rounded"><File className="h-4 w-4 text-amber-600" /></span> Draft Timetables
           </h3>
           <div className="grid gap-4 md:grid-cols-4">
             {filteredDrafts.map((t) => (
@@ -335,10 +356,10 @@ export default function HoDGeneratedTimetablePage() {
                   </button>
                   <button
                     onClick={(e) => handleDelete(t.id, e)}
-                    className="bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs py-1.5 px-2 rounded shadow-sm transition-colors"
+                    className="bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs py-1.5 px-2 rounded shadow-sm transition-colors flex items-center justify-center"
                     title="Delete"
                   >
-                    🗑️
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -375,16 +396,13 @@ export default function HoDGeneratedTimetablePage() {
                     className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-md shadow-lg transition-all z-10"
                     title="Delete Timetable"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                    </svg>
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
               </div>
             ))}
           </div>
         ) : (
-
           timetables.length === 0 && draftTimetables.length === 0 && (
             <div className="card p-8 text-center text-muted">
               No timetables found. Create one to get started.
@@ -395,7 +413,6 @@ export default function HoDGeneratedTimetablePage() {
 
       {selectedTimetable && (
         <div className="overflow-x-auto mt-8">
-
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold flex items-center gap-2">
@@ -420,9 +437,9 @@ export default function HoDGeneratedTimetablePage() {
             <thead>
               <tr className="bg-gray-50 text-left">
                 <th className="p-2 border-b border-border">Day / Period</th>
-                {periods.map((p) => (
+                {periods.map((p, idx) => (
                   <th key={p} className="p-2 border-b border-border">
-                    {p}
+                    {periodLabels[idx]}
                   </th>
                 ))}
               </tr>

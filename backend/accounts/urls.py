@@ -9,6 +9,8 @@ urlpatterns = [
     path('auth/register/', views.register, name='register'),
     path('auth/login/', views.login, name='login'),
     path('users/me/', views.get_current_user, name='current_user'),
+    path('users/update-profile/', views.update_profile, name='update_profile'),
+    path('users/change-password/', views.change_password, name='change_password'),
     
     # Users list
     path('users/', views.UserListCreateView.as_view(), name='user_list'),

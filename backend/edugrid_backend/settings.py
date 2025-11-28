@@ -190,6 +190,9 @@ else:
 
 CORS_ALLOW_CREDENTIALS = True
 
+# Expose Content-Disposition header for file downloads
+CORS_EXPOSE_HEADERS = ['Content-Disposition', 'Content-Type', 'Content-Length']
+
 # CSRF Settings for development
 if DEBUG:
     CSRF_TRUSTED_ORIGINS = [

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { Info } from "lucide-react";
 
 interface Teacher {
     id: number;
@@ -363,8 +364,8 @@ export default function TeacherManagementPage() {
                                     </div>
 
                                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                                        <p className="text-sm text-blue-700">
-                                            ℹ️ <strong>Auto-Assigned:</strong> University and Department from your profile
+                                        <p className="text-sm text-blue-700 flex items-center gap-2">
+                                            <Info className="h-4 w-4" /> <strong>Auto-Assigned:</strong> University and Department from your profile
                                         </p>
                                     </div>
                                 </>

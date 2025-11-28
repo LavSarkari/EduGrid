@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import Toast from '@/components/Toast'
 import { timetablesAPI } from '@/lib/api'
+import { GraduationCap, User, MapPin, AlertTriangle, BookOpen, Users, FlaskConical } from "lucide-react";
 
 interface TimetableCell {
     day: string
@@ -65,19 +66,19 @@ export default function MultiViewTimetablePage() {
             if (timetableId) {
                 // Load specific timetable
                 const result = await timetablesAPI.getById(parseInt(timetableId))
-                data = [result]
+                // Normalize structure: merge timetable info with cells
+                if (result.timetable) {
+                    data = [{ ...result.timetable, cells: result.cells }]
+                }
             } else {
                 // Load ALL approved timetables for Master View
                 const result = await timetablesAPI.getAll({ status: 'APPROVED' })
-                // We need details (cells) for each timetable, but getAll might only return summary.
-                // If getAll returns cells, great. If not, we might need to fetch details for each.
-                // Checking previous code... getAll returns summary. getById returns cells.
-                // We need to fetch details for all approved timetables.
-                // This could be heavy, but for now it's the only way to get aggregated view.
 
                 if (Array.isArray(result)) {
                     const detailPromises = result.map(t => timetablesAPI.getById(t.id))
-                    data = await Promise.all(detailPromises)
+                    const details = await Promise.all(detailPromises)
+                    // Normalize structure
+                    data = details.map(d => ({ ...d.timetable, cells: d.cells }))
                 }
             }
 
@@ -239,22 +240,22 @@ export default function MultiViewTimetablePage() {
 
                                                             {/* Show Batch Code in Teacher/Lab View */}
                                                             {viewMode !== 'batch' && (
-                                                                <div className="text-xs font-medium text-indigo-600 mt-0.5">
-                                                                    🎓 {cell.batch_code}
+                                                                <div className="text-xs font-medium text-indigo-600 mt-0.5 flex items-center gap-1">
+                                                                    <GraduationCap className="h-3 w-3" /> {cell.batch_code}
                                                                 </div>
                                                             )}
 
                                                             {/* Show Faculty in Batch/Lab View */}
                                                             {viewMode !== 'teacher' && cell.faculty_name && (
-                                                                <div className="text-gray-600 mt-0.5">
-                                                                    👤 {cell.faculty_name}
+                                                                <div className="text-gray-600 mt-0.5 flex items-center gap-1">
+                                                                    <User className="h-3 w-3" /> {cell.faculty_name}
                                                                 </div>
                                                             )}
 
                                                             {/* Show Room in Batch/Teacher View */}
                                                             {viewMode !== 'lab' && cell.room_code && (
-                                                                <div className="text-gray-600 mt-0.5">
-                                                                    📍 {cell.room_code}
+                                                                <div className="text-gray-600 mt-0.5 flex items-center gap-1">
+                                                                    <MapPin className="h-3 w-3" /> {cell.room_code}
                                                                 </div>
                                                             )}
 
@@ -266,8 +267,8 @@ export default function MultiViewTimetablePage() {
                                                         </div>
                                                     ))}
                                                     {cells.length > 1 && (
-                                                        <div className="text-xs text-red-600 font-medium text-center">
-                                                            ⚠️ Conflict!
+                                                        <div className="text-xs text-red-600 font-medium text-center flex items-center justify-center gap-1">
+                                                            <AlertTriangle className="h-3 w-3" /> Conflict!
                                                         </div>
                                                     )}
                                                 </div>
@@ -303,12 +304,12 @@ export default function MultiViewTimetablePage() {
                 <div className="border-b border-gray-200 bg-gray-50/50 p-1 flex gap-1">
                     <button
                         onClick={() => handleViewModeChange('batch')}
-                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'batch'
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${viewMode === 'batch'
                             ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                             }`}
                     >
-                        📚 Batch View
+                        <BookOpen className="h-4 w-4" /> Batch View
                         <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
                             {batchViews.length}
                         </span>
@@ -316,12 +317,12 @@ export default function MultiViewTimetablePage() {
 
                     <button
                         onClick={() => handleViewModeChange('teacher')}
-                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'teacher'
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${viewMode === 'teacher'
                             ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                             }`}
                     >
-                        👨‍🏫 Teacher View
+                        <Users className="h-4 w-4" /> Teacher View
                         <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
                             {teacherViews.length}
                         </span>
@@ -329,12 +330,12 @@ export default function MultiViewTimetablePage() {
 
                     <button
                         onClick={() => handleViewModeChange('lab')}
-                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'lab'
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-2 ${viewMode === 'lab'
                             ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                             }`}
                     >
-                        🔬 Lab View
+                        <FlaskConical className="h-4 w-4" /> Lab View
                         <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
                             {labViews.length}
                         </span>

@@ -41,7 +41,7 @@ export default function TeacherDropdown({
             <option value="">Select Subject (Teacher)...</option>
 
             {availableOptions.length > 0 && (
-                <optgroup label="✅ Available">
+                <optgroup label="Available">
                     {availableOptions.map((opt) => (
                         <option key={opt.id} value={opt.value}>
                             {opt.label}
@@ -51,7 +51,7 @@ export default function TeacherDropdown({
             )}
 
             {busyOptions.length > 0 && (
-                <optgroup label="❌ Busy / Conflict">
+                <optgroup label="Busy / Conflict">
                     {busyOptions.map((opt) => (
                         <option key={opt.id} value={opt.value} disabled={opt.disabled}>
                             {opt.label}

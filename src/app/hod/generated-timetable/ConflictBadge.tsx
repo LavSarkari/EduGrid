@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { AlertTriangle, Zap, Info, Circle } from 'lucide-react';
 
 interface ConflictBadgeProps {
     type: string;
@@ -29,19 +30,19 @@ export default function ConflictBadge({ type, severity, message }: ConflictBadge
     const getIcon = () => {
         switch (severity) {
             case 'CRITICAL':
-                return '⚠️';
+                return <AlertTriangle className="h-4 w-4" />;
             case 'WARNING':
-                return '⚡';
+                return <Zap className="h-4 w-4" />;
             case 'INFO':
-                return 'ℹ️';
+                return <Info className="h-4 w-4" />;
             default:
-                return '•';
+                return <Circle className="h-2 w-2 mt-1" />;
         }
     };
 
     return (
         <div className={`flex items-start gap-2 p-2 rounded-md border text-xs ${getStyles()}`}>
-            <span className="flex-shrink-0 text-sm">{getIcon()}</span>
+            <span className="flex-shrink-0">{getIcon()}</span>
             <p className="flex-1">{message}</p>
         </div>
     );

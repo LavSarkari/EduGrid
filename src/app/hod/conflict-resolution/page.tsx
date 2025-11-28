@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import Toast from '@/components/Toast'
 import { timetablesAPI, batchesAPI } from '@/lib/api'
+import { CheckCircle, XCircle, Lightbulb, PartyPopper } from 'lucide-react';
 
 interface Conflict {
   type: string
@@ -212,8 +213,8 @@ export default function ConflictResolutionPage() {
         <div className="space-y-6">
           {/* Summary Card */}
           <div className={`rounded-lg shadow p-6 ${report.can_generate ? 'bg-green-50 border-2 border-green-300' : 'bg-red-50 border-2 border-red-300'}`}>
-            <h2 className="text-2xl font-bold mb-4">
-              {report.can_generate ? '✅ Ready to Generate' : '❌ Cannot Generate'}
+            <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
+              {report.can_generate ? <><CheckCircle className="h-8 w-8 text-green-600" /> Ready to Generate</> : <><XCircle className="h-8 w-8 text-red-600" /> Cannot Generate</>}
             </h2>
 
             <div className="grid grid-cols-3 gap-4 mb-4">
@@ -273,7 +274,7 @@ export default function ConflictResolutionPage() {
 
                     {conflict.suggestions.length > 0 && (
                       <div className="mt-3 pt-3 border-t border-gray-300">
-                        <p className="text-sm font-semibold mb-2">💡 Suggestions:</p>
+                        <p className="text-sm font-semibold mb-2 flex items-center gap-2"><Lightbulb className="h-4 w-4 text-yellow-500" /> Suggestions:</p>
                         <ul className="list-disc list-inside space-y-1">
                           {conflict.suggestions.map((suggestion, idx) => (
                             <li key={idx} className="text-sm">{suggestion}</li>
@@ -303,7 +304,9 @@ export default function ConflictResolutionPage() {
 
           {report.conflicts.length === 0 && (
             <div className="bg-white rounded-lg shadow p-6 text-center">
-              <div className="text-6xl mb-4">🎉</div>
+              <div className="flex justify-center mb-4">
+                <PartyPopper className="h-16 w-16 text-yellow-500" />
+              </div>
               <h3 className="text-2xl font-bold mb-2">No Conflicts Detected!</h3>
               <p className="text-gray-600">All constraints are satisfied. You can proceed with generation.</p>
             </div>

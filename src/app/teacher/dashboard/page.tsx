@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { timetablesAPI } from "@/lib/api";
 import { useAuth } from "@/lib/hooks/useAuth";
 import LoadingSpinner from "@/components/LoadingSpinner";
 
@@ -45,46 +46,17 @@ export default function TeacherDashboard() {
     setError(null);
 
     try {
-      const token = localStorage.getItem('access_token');
-      if (!token) {
-        setError('Not authenticated');
-        return;
-      }
-
       // Load workload stats
-      const statsResponse = await fetch('http://localhost:8000/api/v1/timetables/teacher/workload-stats/', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
-
-      if (statsResponse.ok) {
-        const statsData = await statsResponse.json();
-        setStats(statsData);
-      } else {
-        const errorData = await statsResponse.json();
-        setError(errorData.error || 'Failed to load statistics');
-      }
+      const statsData = await timetablesAPI.getTeacherWorkloadStats();
+      setStats(statsData);
 
       // Load weekly schedule
-      const scheduleResponse = await fetch('http://localhost:8000/api/v1/timetables/teacher/weekly-schedule/', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
+      const scheduleData = await timetablesAPI.getTeacherWeeklySchedule();
+      setWeeklySchedule(scheduleData.weekly_schedule || {});
 
-      if (scheduleResponse.ok) {
-        const scheduleData = await scheduleResponse.json();
-        setWeeklySchedule(scheduleData.weekly_schedule || {});
-      }
-
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error loading teacher data:', error);
-      setError('Failed to load your schedule');
+      setError(error.message || 'Failed to load your schedule');
     } finally {
       setLoading(false);
     }

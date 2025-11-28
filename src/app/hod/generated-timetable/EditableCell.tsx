@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { Edit } from 'lucide-react';
 import { timetableEditAPI, Teacher, Conflict } from '@/lib/api-edit';
 import ConflictBadge from './ConflictBadge';
 import TeacherDropdown, { DropdownOption } from './TeacherDropdown';
@@ -198,8 +199,8 @@ export default function EditableCell({
                 <div className="font-medium text-sm text-primary">{cell.subject}</div>
                 <div className="text-xs text-muted">{cell.room}</div>
                 <div className="text-xs text-muted">{cell.faculty}</div>
-                <div className="text-xs text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity mt-1">
-                    ✏️ Click to edit
+                <div className="text-xs text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity mt-1 flex items-center gap-1">
+                    <Edit className="h-3 w-3" /> Click to edit
                 </div>
             </div>
         );

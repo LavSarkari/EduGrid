@@ -130,6 +130,18 @@ export const authAPI = {
   getCurrentUser: async () => {
     return apiRequest<any>('/users/me/');
   },
+  updateProfile: async (data: any) => {
+    return apiRequest<any>('/users/update-profile/', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+  changePassword: async (data: any) => {
+    return apiRequest<any>('/users/change-password/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
 
   logout: () => {
     removeToken();
@@ -592,6 +604,14 @@ export const timetablesAPI = {
     });
   },
 
+  getTeacherWorkloadStats: async () => {
+    return apiRequest<any>('/timetables/teacher/workload-stats/');
+  },
+
+  getTeacherWeeklySchedule: async () => {
+    return apiRequest<any>('/timetables/teacher/weekly-schedule/');
+  },
+
   create: async (data: {
     title: string;
     batch_id: number;
@@ -755,14 +775,23 @@ export const downloadFile = async (endpoint: string) => {
 
   // Try to get filename from Content-Disposition header
   const disposition = response.headers.get('Content-Disposition');
-  let filename = 'download';
-  if (disposition && disposition.indexOf('attachment') !== -1) {
-    const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
-    const matches = filenameRegex.exec(disposition);
-    if (matches != null && matches[1]) {
-      filename = matches[1].replace(/['"]/g, '');
+
+  // Detect format from URL (e.g., ?format=pdf)
+  const formatMatch = endpoint.match(/[?&]format=(\w+)/);
+  const format = formatMatch ? formatMatch[1] : 'pdf';
+
+  let filename = `download.${format}`;  // Default with detected extension
+
+  if (disposition) {
+    // Try to extract filename - handles both quoted and unquoted filenames
+    const filenameMatch = disposition.match(/filename[*]?=['"]?([^'";\s]+)['"]?/i);
+    if (filenameMatch && filenameMatch[1]) {
+      filename = filenameMatch[1];
+      console.log('Extracted filename from header:', filename);
     }
   }
+
+  console.log('Final download filename:', filename);
 
   const blob = await response.blob();
   const url = window.URL.createObjectURL(blob);

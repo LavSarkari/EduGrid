@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { timetablesAPI } from "@/lib/api";
+import { Loader2, XCircle, Star, Sparkles, Scale, Check, AlertTriangle, BarChart, Building, Coffee } from "lucide-react";
 
 interface Alternative {
     timetable_id: number;
@@ -191,7 +192,9 @@ export default function TimetableComparisonPage() {
         return (
             <div className="card max-w-2xl mx-auto">
                 <div className="card-content text-center py-12">
-                    <div className="text-4xl mb-4">⏳</div>
+                    <div className="flex justify-center mb-4">
+                        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                    </div>
                     <p className="text-lg font-medium">Generating 4 Alternative Timetables...</p>
                     <p className="text-sm text-muted mt-2">This may take 30-60 seconds</p>
                 </div>
@@ -203,7 +206,9 @@ export default function TimetableComparisonPage() {
         return (
             <div className="card max-w-2xl mx-auto">
                 <div className="card-content text-center py-8">
-                    <div className="text-5xl mb-4">❌</div>
+                    <div className="flex justify-center mb-4">
+                        <XCircle className="h-12 w-12 text-red-500" />
+                    </div>
                     <h3 className="text-lg font-semibold mb-2">Generation Failed</h3>
                     <p className="text-muted mb-4">{error}</p>
                     <button onClick={() => router.back()} className="btn-secondary">
@@ -236,7 +241,11 @@ export default function TimetableComparisonPage() {
                     <div className="card-content space-y-2 text-sm">
                         {recommendations.map((rec, idx) => (
                             <div key={idx} className="flex items-start gap-2">
-                                <span>{rec.type === 'best_overall' ? '⭐' : rec.type === 'zero_conflicts' ? '✨' : '⚖️'}</span>
+                                <span className="mt-0.5">
+                                    {rec.type === 'best_overall' ? <Star className="h-4 w-4 text-yellow-500" /> :
+                                        rec.type === 'zero_conflicts' ? <Sparkles className="h-4 w-4 text-blue-500" /> :
+                                            <Scale className="h-4 w-4 text-purple-500" />}
+                                </span>
                                 <div>
                                     <strong>{(rec.type ?? '').replace('_', ' ').toUpperCase()}</strong>: Alternative {rec.alternative}
                                     <p className="text-muted">{rec.reason}</p>
@@ -268,7 +277,7 @@ export default function TimetableComparisonPage() {
                                         {alt.status || 'DRAFT'}
                                     </span>
                                 </div>
-                                {isSelected && <span className="text-primary">✓</span>}
+                                {isSelected && <Check className="h-5 w-5 text-primary" />}
                             </div>
 
                             <div className="card-content space-y-3">
@@ -286,10 +295,13 @@ export default function TimetableComparisonPage() {
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-2 text-sm">
-                                    <div>{alt.conflict_count === 0 ? "✓" : "⚠️"} {alt.conflict_count} Conflicts</div>
-                                    <div>⚖️ Balance: {(alt.workload_balance ?? 0).toFixed(1)}</div>
-                                    <div>📊 {(alt.constraint_satisfaction_rate ?? 0).toFixed(0)}% Satisfied</div>
-                                    <div>🏫 {(alt.room_utilization_percentage ?? 0).toFixed(0)}% Rooms</div>
+                                    <div className="flex items-center gap-1.5">
+                                        {alt.conflict_count === 0 ? <Check className="h-3.5 w-3.5 text-green-500" /> : <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />}
+                                        {alt.conflict_count} Conflicts
+                                    </div>
+                                    <div className="flex items-center gap-1.5"><Scale className="h-3.5 w-3.5" /> Balance: {(alt.workload_balance ?? 0).toFixed(1)}</div>
+                                    <div className="flex items-center gap-1.5"><BarChart className="h-3.5 w-3.5" /> {(alt.constraint_satisfaction_rate ?? 0).toFixed(0)}% Satisfied</div>
+                                    <div className="flex items-center gap-1.5"><Building className="h-3.5 w-3.5" /> {(alt.room_utilization_percentage ?? 0).toFixed(0)}% Rooms</div>
                                 </div>
 
                                 <div className="text-xs text-muted border-t pt-2">
@@ -372,7 +384,9 @@ export default function TimetableComparisonPage() {
                         <div className="p-6">
                             {loadingTimetable ? (
                                 <div className="text-center py-12">
-                                    <div className="text-4xl mb-4">⏳</div>
+                                    <div className="flex justify-center mb-4">
+                                        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                                    </div>
                                     <p>Loading timetable...</p>
                                 </div>
                             ) : (
@@ -408,7 +422,9 @@ export default function TimetableComparisonPage() {
                                                                 }`}
                                                         >
                                                             {cell?.is_break ? (
-                                                                <div className="font-medium">🍱 Lunch</div>
+                                                                <div className="font-medium flex items-center justify-center gap-1">
+                                                                    <Coffee className="h-4 w-4" /> Lunch
+                                                                </div>
                                                             ) : cell ? (
                                                                 <div>
                                                                     <div className="font-medium">{cell.subject_name || cell.subject}</div>

@@ -129,3 +129,40 @@ class UserListCreateView(generics.ListCreateAPIView):
             except Department.DoesNotExist:
                 return User.objects.none()
         return User.objects.filter(id=self.request.user.id)
+
+
+@api_view(['PATCH'])
+@permission_classes([permissions.IsAuthenticated])
+def update_profile(request):
+    """Update user profile details"""
+    from .serializers import UserProfileUpdateSerializer
+    user = request.user
+    serializer = UserProfileUpdateSerializer(user, data=request.data, partial=True, context={'request': request})
+    
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def change_password(request):
+    """Change user password"""
+    from .serializers import ChangePasswordSerializer
+    serializer = ChangePasswordSerializer(data=request.data)
+    
+    if serializer.is_valid():
+        user = request.user
+        if not user.check_password(serializer.data.get('old_password')):
+            return Response({'old_password': ['Wrong password.']}, status=status.HTTP_400_BAD_REQUEST)
+        
+        user.set_password(serializer.data.get('new_password'))
+        user.save()
+        
+        # Update session auth hash to keep user logged in (if using session auth)
+        # For JWT, the token remains valid until expiry, but we could blacklist it if needed.
+        # For now, just return success.
+        return Response({'message': 'Password updated successfully'}, status=status.HTTP_200_OK)
+        
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

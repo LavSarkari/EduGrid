@@ -46,9 +46,10 @@ def export_timetable_direct(request, timetable_id):
     try:
         file_content = TimetableExportService.get_export_file(timetable, export_format)
         
-        # Use timetable title as filename (slugified for safety)
-        safe_title = slugify(timetable.title) if timetable.title else f"timetable_{timetable.id}"
-        filename = f"{safe_title}.{export_format}"
+        # Generate clean filename: batch_code-semester.format
+        batch_code = slugify(timetable.batch.code) if timetable.batch else 'timetable'
+        semester = timetable.semester or 1
+        filename = f"{batch_code}-sem{semester}.{export_format}"
         
         content_type = 'application/pdf' if export_format == 'pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         
