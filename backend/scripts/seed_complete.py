@@ -72,6 +72,11 @@ TEACHERS = {
         {'name': 'Dr. Kavita Jain', 'email': 'kavita.jain@smslucknow.ac.in', 'rank': 'Assistant Professor'},
         {'name': 'Prof. Suresh Tiwari', 'email': 'suresh.tiwari@smslucknow.ac.in', 'rank': 'Lecturer'},
         {'name': 'Dr. Pooja Saxena', 'email': 'pooja.saxena@smslucknow.ac.in', 'rank': 'Associate Professor'},
+        {'name': 'Prof. Arjun Mehta', 'email': 'arjun.mehta@smslucknow.ac.in', 'rank': 'Assistant Professor'},
+        {'name': 'Dr. Neha Gupta', 'email': 'neha.gupta@smslucknow.ac.in', 'rank': 'Associate Professor'},
+        {'name': 'Prof. Sanjay Verma', 'email': 'sanjay.verma@smslucknow.ac.in', 'rank': 'Lecturer'},
+        {'name': 'Dr. Ritu Singh', 'email': 'ritu.singh@smslucknow.ac.in', 'rank': 'Assistant Professor'},
+        {'name': 'Prof. Deepak Kumar', 'email': 'deepak.kumar@smslucknow.ac.in', 'rank': 'Lecturer'},
     ],
     'BCA': [
         {'name': 'Prof. Sunita Patel', 'email': 'sunita.patel@smslucknow.ac.in', 'rank': 'Lecturer'},
@@ -406,18 +411,18 @@ def seed_all_data():
     
     # CSE Subject Assignments (Expertise-based) - ALL TEACHERS COVERED
     cse_assignments = {
-        'KAS101': ['Dr. Rajesh Kumar'],  # Math - Senior professor
-        'KAS102': ['Dr. Priya Sharma'],  # Physics
-        'KAS103': ['Prof. Amit Singh'],  # Chemistry
-        'KES101': ['Dr. Sneha Verma'],   # Electrical Engineering
-        'KAS104': ['Dr. Priya Sharma'],  # Physics Lab
-        'KAS105': ['Prof. Amit Singh'],  # Chemistry Lab
-        'KAS201': ['Dr. Rajesh Kumar', 'Dr. Pooja Saxena'],  # Math-II - 2 teachers
-        'KAS202': ['Prof. Rahul Gupta'], # Graphics
-        'KES201': ['Dr. Sneha Verma', 'Dr. Kavita Jain'],   # Basic Electronics - 2 teachers
-        'KCS201': ['Dr. Anita Yadav', 'Prof. Suresh Tiwari'],   # Programming - 2 teachers
+        'KAS101': ['Dr. Rajesh Kumar', 'Prof. Arjun Mehta'],  # Math - Senior professor + New
+        'KAS102': ['Dr. Priya Sharma', 'Dr. Neha Gupta'],  # Physics + New
+        'KAS103': ['Prof. Amit Singh', 'Prof. Sanjay Verma'],  # Chemistry + New
+        'KES101': ['Dr. Sneha Verma', 'Dr. Ritu Singh'],   # Electrical Engineering + New
+        'KAS104': ['Dr. Priya Sharma', 'Dr. Neha Gupta'],  # Physics Lab + New
+        'KAS105': ['Prof. Amit Singh', 'Prof. Sanjay Verma'],  # Chemistry Lab + New
+        'KAS201': ['Dr. Rajesh Kumar', 'Dr. Pooja Saxena', 'Prof. Arjun Mehta'],  # Math-II - 3 teachers
+        'KAS202': ['Prof. Rahul Gupta', 'Prof. Deepak Kumar'], # Graphics + New
+        'KES201': ['Dr. Sneha Verma', 'Dr. Kavita Jain', 'Dr. Ritu Singh'],   # Basic Electronics - 3 teachers
+        'KCS201': ['Dr. Anita Yadav', 'Prof. Suresh Tiwari', 'Prof. Deepak Kumar'],   # Programming - 3 teachers
         'KAS203': ['Prof. Rahul Gupta', 'Prof. Vikram Malhotra'], # Graphics Lab - 2 teachers
-        'KCS202': ['Dr. Anita Yadav', 'Prof. Vikram Malhotra'],  # Programming Lab - 2 teachers
+        'KCS202': ['Dr. Anita Yadav', 'Prof. Vikram Malhotra', 'Prof. Deepak Kumar'],  # Programming Lab - 3 teachers
     }
     
     for subject_code, teacher_names in cse_assignments.items():

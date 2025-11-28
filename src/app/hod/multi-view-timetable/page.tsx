@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import Toast from '@/components/Toast'
+import { timetablesAPI } from '@/lib/api'
 
 interface TimetableCell {
     day: string
@@ -12,14 +13,20 @@ interface TimetableCell {
     faculty_name: string
     room_code: string
     is_lab: boolean
+    batch_code?: string // Added for aggregated view
 }
 
 interface Timetable {
     id: number
     title: string
-    table_type: 'BATCH' | 'TEACHER' | 'LAB'
-    table_ref_id: number
-    entity_name: string
+    batch_code?: string
+    cells: TimetableCell[]
+}
+
+// Aggregated View Interface
+interface AggregatedView {
+    id: number | string
+    name: string
     cells: TimetableCell[]
 }
 
@@ -31,147 +38,241 @@ export default function MultiViewTimetablePage() {
 
     const [viewMode, setViewMode] = useState<ViewMode>('batch')
     const [loading, setLoading] = useState(false)
-    const [timetables, setTimetables] = useState<Record<ViewMode, Timetable[]>>({
-        batch: [],
-        teacher: [],
-        lab: []
-    })
-    const [selectedTable, setSelectedTable] = useState<Timetable | null>(null)
+
+    // Raw data from API
+    const [allTimetables, setAllTimetables] = useState<Timetable[]>([])
+
+    // Processed data for each view
+    const [batchViews, setBatchViews] = useState<AggregatedView[]>([])
+    const [teacherViews, setTeacherViews] = useState<AggregatedView[]>([])
+    const [labViews, setLabViews] = useState<AggregatedView[]>([])
+
+    const [selectedEntityId, setSelectedEntityId] = useState<number | string>('')
     const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null)
 
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-    const periods = [1, 2, 3, 4, 5, 6, 7]
+    const periods = [1, 2, 3, 4, 5, 6, 7, 8] // Extended to 8 periods
 
     useEffect(() => {
-        if (timetableId) {
-            loadTimetables()
-        }
+        loadData()
     }, [timetableId])
 
-    const loadTimetables = async () => {
+    const loadData = async () => {
         setLoading(true)
         try {
-            // In a real implementation, this would fetch batch/teacher/lab views
-            // For now, simulating the structure
-            const response = await fetch(`http://localhost:8000/api/v1/timetables/${timetableId}/`, {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-                },
-                credentials: 'include'
-            })
+            let data: any[] = []
 
-            if (!response.ok) {
-                throw new Error('Failed to load timetable')
+            if (timetableId) {
+                // Load specific timetable
+                const result = await timetablesAPI.getById(parseInt(timetableId))
+                data = [result]
+            } else {
+                // Load ALL approved timetables for Master View
+                const result = await timetablesAPI.getAll({ status: 'APPROVED' })
+                // We need details (cells) for each timetable, but getAll might only return summary.
+                // If getAll returns cells, great. If not, we might need to fetch details for each.
+                // Checking previous code... getAll returns summary. getById returns cells.
+                // We need to fetch details for all approved timetables.
+                // This could be heavy, but for now it's the only way to get aggregated view.
+
+                if (Array.isArray(result)) {
+                    const detailPromises = result.map(t => timetablesAPI.getById(t.id))
+                    data = await Promise.all(detailPromises)
+                }
             }
 
-            const data = await response.json()
+            setAllTimetables(data)
+            processData(data)
 
-            // Group by table_type
-            const grouped: Record<ViewMode, Timetable[]> = {
-                batch: [],
-                teacher: [],
-                lab: []
-            }
-
-            // TODO: Replace with actual grouped data from API
-            // For now, showing the main timetable as batch view
-            grouped.batch = [data]
-
-            setTimetables(grouped)
-            if (grouped.batch.length > 0) {
-                setSelectedTable(grouped.batch[0])
-            }
         } catch (error) {
             console.error('Error loading timetables:', error)
-            setToast({ message: 'Failed to load timetables', type: 'error' })
+            setToast({ message: 'Failed to load data', type: 'error' })
         } finally {
             setLoading(false)
         }
     }
 
-    const handleViewModeChange = (mode: ViewMode) => {
-        setViewMode(mode)
-        const tablesForMode = timetables[mode]
-        if (tablesForMode.length > 0) {
-            setSelectedTable(tablesForMode[0])
-        } else {
-            setSelectedTable(null)
+    const processData = (timetables: any[]) => {
+        // 1. Batch View (Just list the timetables)
+        const batches: AggregatedView[] = timetables.map(t => ({
+            id: t.id,
+            name: `${t.batch_code || t.batch?.code} - ${t.title || 'Timetable'}`,
+            cells: t.cells || []
+        }))
+        setBatchViews(batches)
+
+        // 2. Teacher View (Aggregate by faculty_name)
+        const teacherMap = new Map<string, TimetableCell[]>()
+
+        timetables.forEach(t => {
+            t.cells?.forEach((cell: any) => {
+                if (cell.faculty_name && cell.faculty_name !== 'N/A') {
+                    const current = teacherMap.get(cell.faculty_name) || []
+                    // Add batch info to cell for display
+                    current.push({ ...cell, batch_code: t.batch_code || t.batch?.code })
+                    teacherMap.set(cell.faculty_name, current)
+                }
+            })
+        })
+
+        const teachers: AggregatedView[] = Array.from(teacherMap.entries()).map(([name, cells]) => ({
+            id: name, // Use name as ID for simplicity
+            name: name,
+            cells: cells
+        })).sort((a, b) => a.name.localeCompare(b.name))
+
+        setTeacherViews(teachers)
+
+        // 3. Lab View (Aggregate by room_code where is_lab=true or room is known lab)
+        const labMap = new Map<string, TimetableCell[]>()
+
+        timetables.forEach(t => {
+            t.cells?.forEach((cell: any) => {
+                // Check if it's a lab session OR if the room is a lab (heuristic: usually room codes starting with L or LAB)
+                // For now rely on is_lab flag or if room code contains "Lab"
+                const isLab = cell.is_lab || (cell.room_code && cell.room_code.toLowerCase().includes('lab'))
+
+                if (isLab && cell.room_code && cell.room_code !== 'N/A') {
+                    const current = labMap.get(cell.room_code) || []
+                    current.push({ ...cell, batch_code: t.batch_code || t.batch?.code })
+                    labMap.set(cell.room_code, current)
+                }
+            })
+        })
+
+        const labs: AggregatedView[] = Array.from(labMap.entries()).map(([code, cells]) => ({
+            id: code,
+            name: code,
+            cells: cells
+        })).sort((a, b) => a.name.localeCompare(b.name))
+
+        setLabViews(labs)
+
+        // Set default selection
+        if (timetableId && batches.length > 0) {
+            setSelectedEntityId(batches[0].id)
+        } else if (viewMode === 'batch' && batches.length > 0) {
+            setSelectedEntityId(batches[0].id)
         }
     }
 
+    // Handle view mode switch
+    const handleViewModeChange = (mode: ViewMode) => {
+        setViewMode(mode)
+        setSelectedEntityId('') // Reset selection
+
+        // Auto-select first item if available
+        if (mode === 'batch' && batchViews.length > 0) setSelectedEntityId(batchViews[0].id)
+        if (mode === 'teacher' && teacherViews.length > 0) setSelectedEntityId(teacherViews[0].id)
+        if (mode === 'lab' && labViews.length > 0) setSelectedEntityId(labViews[0].id)
+    }
+
+    const getSelectedView = (): AggregatedView | undefined => {
+        if (!selectedEntityId) return undefined
+
+        if (viewMode === 'batch') return batchViews.find(v => v.id === selectedEntityId)
+        if (viewMode === 'teacher') return teacherViews.find(v => v.id === selectedEntityId)
+        if (viewMode === 'lab') return labViews.find(v => v.id === selectedEntityId)
+        return undefined
+    }
+
     const renderTimetableGrid = () => {
-        if (!selectedTable) {
+        const selectedView = getSelectedView()
+
+        if (!selectedView) {
             return (
-                <div className="text-center py-12 text-gray-500">
-                    <p>No timetable data available for this view</p>
-                    <p className="text-sm mt-2">Select a different view or entity</p>
+                <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                    <p className="text-lg font-medium">No entity selected</p>
+                    <p className="text-sm mt-1">Please select a {viewMode === 'batch' ? 'Batch' : viewMode === 'teacher' ? 'Teacher' : 'Lab'} from the dropdown above.</p>
                 </div>
             )
         }
 
         // Create a map of cells for easy lookup
-        const cellMap = new Map<string, TimetableCell>()
-        selectedTable.cells?.forEach(cell => {
+        // Note: For aggregated views, we might have conflicts (multiple classes same time).
+        // We should handle that by storing array of cells.
+        const cellMap = new Map<string, TimetableCell[]>()
+
+        selectedView.cells.forEach(cell => {
             const key = `${cell.day}-${cell.period}`
-            cellMap.set(key, cell)
+            const current = cellMap.get(key) || []
+            current.push(cell)
+            cellMap.set(key, current)
         })
 
         return (
-            <div className="overflow-x-auto">
-                <table className="w-full border-collapse bg-white">
+            <div className="overflow-x-auto rounded-lg border border-gray-200 shadow-sm">
+                <table className="w-full border-collapse bg-white text-sm">
                     <thead>
-                        <tr className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
-                            <th className="border border-gray-300 p-3 text-left font-semibold">Day / Period</th>
+                        <tr className="bg-gray-50 text-gray-700">
+                            <th className="border-b border-r border-gray-200 p-3 text-left font-semibold w-24 sticky left-0 bg-gray-50 z-10">Day / Period</th>
                             {periods.map(period => (
-                                <th key={period} className="border border-gray-300 p-3 text-center font-semibold">
-                                    Period {period}
+                                <th key={period} className="border-b border-r border-gray-200 p-3 text-center font-semibold min-w-[120px]">
+                                    P{period}
                                 </th>
                             ))}
                         </tr>
                     </thead>
                     <tbody>
                         {days.map(day => (
-                            <tr key={day} className="hover:bg-gray-50">
-                                <td className="border border-gray-300 p-3 font-semibold bg-gray-100">
+                            <tr key={day} className="hover:bg-gray-50 transition-colors">
+                                <td className="border-b border-r border-gray-200 p-3 font-semibold text-gray-700 sticky left-0 bg-white z-10">
                                     {day}
                                 </td>
                                 {periods.map(period => {
-                                    const cell = cellMap.get(`${day}-${period}`)
+                                    const cells = cellMap.get(`${day}-${period}`)
 
                                     return (
                                         <td
                                             key={period}
-                                            className={`border border-gray-300 p-2 text-sm ${cell?.is_lab ? 'bg-purple-50' : ''
+                                            className={`border-b border-r border-gray-200 p-2 align-top h-24 ${cells && cells.length > 1 ? 'bg-red-50' : ''
                                                 }`}
                                         >
-                                            {cell ? (
-                                                <div className="space-y-1">
-                                                    <div className="font-semibold text-blue-700">
-                                                        {cell.subject_name || 'N/A'}
-                                                    </div>
-                                                    {viewMode !== 'teacher' && cell.faculty_name && (
-                                                        <div className="text-gray-600 text-xs">
-                                                            👤 {cell.faculty_name}
+                                            {cells && cells.length > 0 ? (
+                                                <div className="space-y-2">
+                                                    {cells.map((cell, idx) => (
+                                                        <div key={idx} className={`p-2 rounded border text-xs ${cell.is_lab ? 'bg-purple-50 border-purple-100' : 'bg-blue-50 border-blue-100'
+                                                            }`}>
+                                                            <div className="font-semibold text-gray-900">
+                                                                {cell.subject_name || 'N/A'}
+                                                            </div>
+
+                                                            {/* Show Batch Code in Teacher/Lab View */}
+                                                            {viewMode !== 'batch' && (
+                                                                <div className="text-xs font-medium text-indigo-600 mt-0.5">
+                                                                    🎓 {cell.batch_code}
+                                                                </div>
+                                                            )}
+
+                                                            {/* Show Faculty in Batch/Lab View */}
+                                                            {viewMode !== 'teacher' && cell.faculty_name && (
+                                                                <div className="text-gray-600 mt-0.5">
+                                                                    👤 {cell.faculty_name}
+                                                                </div>
+                                                            )}
+
+                                                            {/* Show Room in Batch/Teacher View */}
+                                                            {viewMode !== 'lab' && cell.room_code && (
+                                                                <div className="text-gray-600 mt-0.5">
+                                                                    📍 {cell.room_code}
+                                                                </div>
+                                                            )}
+
+                                                            {cell.is_lab && (
+                                                                <span className="inline-block mt-1 bg-purple-600 text-white text-[10px] px-1.5 py-0.5 rounded">
+                                                                    LAB
+                                                                </span>
+                                                            )}
                                                         </div>
-                                                    )}
-                                                    {viewMode !== 'lab' && cell.room_code && (
-                                                        <div className="text-gray-600 text-xs">
-                                                            🏫 {cell.room_code}
+                                                    ))}
+                                                    {cells.length > 1 && (
+                                                        <div className="text-xs text-red-600 font-medium text-center">
+                                                            ⚠️ Conflict!
                                                         </div>
-                                                    )}
-                                                    {viewMode === 'teacher' && cell.room_code && (
-                                                        <div className="text-gray-600 text-xs">
-                                                            📍 {cell.room_code}
-                                                        </div>
-                                                    )}
-                                                    {cell.is_lab && (
-                                                        <span className="inline-block bg-purple-600 text-white text-xs px-2 py-0.5 rounded">
-                                                            LAB
-                                                        </span>
                                                     )}
                                                 </div>
                                             ) : (
-                                                <div className="text-gray-400 text-center">-</div>
+                                                <div className="text-gray-300 text-center text-xs py-4">—</div>
                                             )}
                                         </td>
                                     )
@@ -185,142 +286,95 @@ export default function MultiViewTimetablePage() {
     }
 
     return (
-        <div className="p-6">
-            <div className="mb-6">
-                <h1 className="text-3xl font-bold mb-2">Multi-View Timetable</h1>
-                <p className="text-gray-600">
-                    View timetables from different perspectives: Batch, Teacher, or Lab
-                </p>
+        <div className="space-y-6 pb-20">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900">Master Schedule</h1>
+                    <p className="text-gray-500 text-sm mt-1">
+                        {timetableId
+                            ? 'Viewing specific timetable details'
+                            : 'Aggregated view of all approved timetables'}
+                    </p>
+                </div>
             </div>
 
             {/* View Mode Tabs */}
-            <div className="bg-white rounded-lg shadow mb-6">
-                <div className="border-b border-gray-200">
-                    <nav className="flex space-x-2 p-2">
-                        <button
-                            onClick={() => handleViewModeChange('batch')}
-                            className={`px-6 py-3 rounded-lg font-semibold transition-colors ${viewMode === 'batch'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-gray-600 hover:bg-gray-100'
-                                }`}
-                        >
-                            📚 Batch View
-                            {timetables.batch.length > 0 && (
-                                <span className="ml-2 bg-white text-blue-600 px-2 py-0.5 rounded-full text-xs">
-                                    {timetables.batch.length}
-                                </span>
-                            )}
-                        </button>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div className="border-b border-gray-200 bg-gray-50/50 p-1 flex gap-1">
+                    <button
+                        onClick={() => handleViewModeChange('batch')}
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'batch'
+                            ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
+                            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                            }`}
+                    >
+                        📚 Batch View
+                        <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
+                            {batchViews.length}
+                        </span>
+                    </button>
 
-                        <button
-                            onClick={() => handleViewModeChange('teacher')}
-                            className={`px-6 py-3 rounded-lg font-semibold transition-colors ${viewMode === 'teacher'
-                                    ? 'bg-green-600 text-white'
-                                    : 'text-gray-600 hover:bg-gray-100'
-                                }`}
-                        >
-                            👨‍🏫 Teacher View
-                            {timetables.teacher.length > 0 && (
-                                <span className="ml-2 bg-white text-green-600 px-2 py-0.5 rounded-full text-xs">
-                                    {timetables.teacher.length}
-                                </span>
-                            )}
-                        </button>
+                    <button
+                        onClick={() => handleViewModeChange('teacher')}
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'teacher'
+                            ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
+                            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                            }`}
+                    >
+                        👨‍🏫 Teacher View
+                        <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
+                            {teacherViews.length}
+                        </span>
+                    </button>
 
-                        <button
-                            onClick={() => handleViewModeChange('lab')}
-                            className={`px-6 py-3 rounded-lg font-semibold transition-colors ${viewMode === 'lab'
-                                    ? 'bg-purple-600 text-white'
-                                    : 'text-gray-600 hover:bg-gray-100'
-                                }`}
-                        >
-                            🔬 Lab View
-                            {timetables.lab.length > 0 && (
-                                <span className="ml-2 bg-white text-purple-600 px-2 py-0.5 rounded-full text-xs">
-                                    {timetables.lab.length}
-                                </span>
-                            )}
-                        </button>
-                    </nav>
+                    <button
+                        onClick={() => handleViewModeChange('lab')}
+                        className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-medium transition-all ${viewMode === 'lab'
+                            ? 'bg-white text-primary shadow-sm ring-1 ring-gray-200'
+                            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                            }`}
+                    >
+                        🔬 Lab View
+                        <span className="ml-2 bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs">
+                            {labViews.length}
+                        </span>
+                    </button>
                 </div>
 
-                {/* Entity Selector */}
-                {timetables[viewMode].length > 1 && (
-                    <div className="p-4 border-b border-gray-200">
-                        <label className="block text-sm font-medium mb-2">
-                            Select {viewMode === 'batch' ? 'Batch' : viewMode === 'teacher' ? 'Teacher' : 'Lab'}:
+                <div className="p-4 border-b border-gray-200 bg-white">
+                    <div className="max-w-md">
+                        <label className="block text-xs font-medium text-gray-700 mb-1.5 uppercase tracking-wide">
+                            Select {viewMode === 'batch' ? 'Batch' : viewMode === 'teacher' ? 'Teacher' : 'Lab'}
                         </label>
                         <select
-                            value={selectedTable?.id || ''}
-                            onChange={(e) => {
-                                const table = timetables[viewMode].find(t => t.id === Number(e.target.value))
-                                setSelectedTable(table || null)
-                            }}
-                            className="w-full md:w-1/3 border rounded px-3 py-2"
+                            value={selectedEntityId}
+                            onChange={(e) => setSelectedEntityId(e.target.value)}
+                            className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                         >
-                            {timetables[viewMode].map((table) => (
-                                <option key={table.id} value={table.id}>
-                                    {table.title || table.entity_name}
-                                </option>
+                            <option value="">-- Select --</option>
+                            {viewMode === 'batch' && batchViews.map(v => (
+                                <option key={v.id} value={v.id}>{v.name}</option>
+                            ))}
+                            {viewMode === 'teacher' && teacherViews.map(v => (
+                                <option key={v.id} value={v.id}>{v.name}</option>
+                            ))}
+                            {viewMode === 'lab' && labViews.map(v => (
+                                <option key={v.id} value={v.id}>{v.name}</option>
                             ))}
                         </select>
                     </div>
-                )}
+                </div>
 
-                {/* Timetable Grid */}
-                <div className="p-6">
+                <div className="p-6 bg-gray-50/30 min-h-[400px]">
                     {loading ? (
-                        <div className="flex justify-center py-12">
-                            <LoadingSpinner size="large" />
+                        <div className="flex justify-center items-center h-64">
+                            <LoadingSpinner size="lg" />
                         </div>
                     ) : (
-                        <div>
-                            {selectedTable && (
-                                <div className="mb-4">
-                                    <h2 className="text-xl font-semibold">
-                                        {selectedTable.title}
-                                    </h2>
-                                    <p className="text-sm text-gray-600">
-                                        {viewMode === 'batch' && 'Student Perspective'}
-                                        {viewMode === 'teacher' && 'Faculty Schedule'}
-                                        {viewMode === 'lab' && 'Lab Room Utilization'}
-                                    </p>
-                                </div>
-                            )}
-                            {renderTimetableGrid()}
-                        </div>
+                        renderTimetableGrid()
                     )}
                 </div>
             </div>
-
-            {/* Statistics Card */}
-            {selectedTable && selectedTable.cells && (
-                <div className="bg-white rounded-lg shadow p-6">
-                    <h3 className="text-lg font-semibold mb-4">Statistics</h3>
-                    <div className="grid grid-cols-4 gap-4">
-                        <div className="bg-blue-50 p-4 rounded">
-                            <p className="text-sm text-gray-600">Total Slots</p>
-                            <p className="text-2xl font-bold">{days.length * periods.length}</p>
-                        </div>
-                        <div className="bg-green-50 p-4 rounded">
-                            <p className="text-sm text-gray-600">Filled Slots</p>
-                            <p className="text-2xl font-bold">{selectedTable.cells.length}</p>
-                        </div>
-                        <div className="bg-purple-50 p-4 rounded">
-                            <p className="text-sm text-gray-600">Lab Sessions</p>
-                            <p className="text-2xl font-bold">
-                                {selectedTable.cells.filter(c => c.is_lab).length}
-                            </p>
-                        </div>
-                        <div className="bg-orange-50 p-4 rounded">
-                            <p className="text-sm text-gray-600">Utilization</p>
-                            <p className="text-2xl font-bold">
-                                {((selected Table.cells.length / (days.length * periods.length)) * 100).toFixed(0)}%
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {toast && (
                 <Toast

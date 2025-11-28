@@ -3,6 +3,7 @@ Priority Queue-Based Timetable Generator
 Uses 3-tier priority system with simultaneously multi-table filling
 """
 import time
+import copy
 from typing import List, Dict, Tuple, Optional, Set
 from collections import defaultdict
 from datetime import datetime
@@ -17,16 +18,7 @@ from faculty.models import Faculty, FacultySubject, FacultyWorkloadConstraints
 from curriculum.models import Curriculum
 from .models import Timetable, TimetableCell, SpecialClass, GenerationConstraintReport
 from .common import CellAlreadyOccupiedError, ConstraintTracker, TimetableGrid
-from .constraints import ConstraintGraph, ConstraintType, HardConstraintValidator
 
-
-class MockObject:
-    """Helper class to mimic Django models for placeholder assignments"""
-    def __init__(self, name, id=None, code=None, is_elective=False):
-        self.name = name
-        self.id = id
-        self.code = code or name[:3].upper()
-        self.is_elective = is_elective
 
 class PriorityQueueGenerator:
     """
@@ -42,10 +34,11 @@ class PriorityQueueGenerator:
     7. Save to database or return conflicts
     """
     
-    def __init__(self, config: dict, owner, randomize: bool = False):
+    def __init__(self, config: dict, owner, randomize: bool = False, optimization_strategy: str = 'BALANCED'):
         self.config = config
         self.owner = owner
-        self.randomize = randomize  # NEW: Support for randomization
+        self.randomize = randomize
+        self.optimization_strategy = optimization_strategy
         
         # Configuration
         self.working_days = config['working_days']
@@ -54,11 +47,10 @@ class PriorityQueueGenerator:
         self.semester = config['semester']
         
         # Calculate Recess Period
-        # Formula: if odd -> (n+1)/2, if even -> n/2
-        if self.lectures_per_day % 2 != 0:
-            self.recess_period = (self.lectures_per_day + 1) // 2
+        if self.lectures_per_day % 2 == 0:
+            self.recess_period = (self.lectures_per_day // 2) + 1
         else:
-            self.recess_period = self.lectures_per_day // 2
+            self.recess_period = ((self.lectures_per_day + 1) // 2) + 1
             
         # Loaded data
         self.batches = []
@@ -70,12 +62,11 @@ class PriorityQueueGenerator:
         # Grids
         self.batch_grids: Dict[int, TimetableGrid] = {}
         self.teacher_grids: Dict[int, TimetableGrid] = {}
-        self.lab_grids: Dict[int, TimetableGrid] = {}
+        self.lab_grids: Dict[int, TimetableGrid] = {} # Deprecated, use room_grids
+        self.room_grids: Dict[int, TimetableGrid] = {} # Unified room grids
         
         # Constraint tracking
         self.constraints = ConstraintTracker()
-        self.constraint_graph = ConstraintGraph()
-        self._initialize_constraint_graph()
         
         # Pre-validation errors
         self.pre_validation_errors = []
@@ -84,77 +75,206 @@ class PriorityQueueGenerator:
         self.timetables = []
         self.start_time = None
         
-    def generate(self) -> dict:
-        """Main generation workflow"""
-        self.start_time = time.time()
+        # Dynamic Conflict List (Global Registry)
+        # Structure: type -> day -> period -> Set[ids]
+        self.global_busy_list = {
+            'teacher': defaultdict(lambda: defaultdict(set)),
+            'room': defaultdict(lambda: defaultdict(set))
+        }
         
-        try:
-            # Step 1: Load data
-            self._load_data()
+        # Workload Tracking
+        self.workload_tracker = defaultdict(int) # teacher_id -> total_hours
+        self.daily_workload_tracker = defaultdict(lambda: defaultdict(int)) # teacher_id -> day -> hours
+        
+        # NEP 2020 Workload Limits (Hours/Week)
+        self.MAX_WORKLOAD = {
+            'Professor': 14, # Usually 12-14
+            'Associate Professor': 14,
+            'Assistant Professor': 16,
+            'Head of Department': 12, # Reduced load for admin
+            'Lecturer': 18, # Higher load
+            'default': 16
+        }
+        
+    def generate(self, num_candidates=1) -> List[dict]:
+        """Main generation workflow - Generates N candidates"""
+        self.start_time = time.time()
+        candidates = []
+        
+        for i in range(num_candidates):
+            print(f"🔄 Generating Candidate {i+1}/{num_candidates}")
             
-            # Step 2: Pre-validate
-            if not self.pre_validate():
-                return {
-                    'success': False,
-                    'error_type': 'PRE_VALIDATION_FAILED',
-                    'conflicts': self.pre_validation_errors,
-                    'suggestions': self._get_conflict_suggestions()
-                }
+            # Reset state for new candidate
+            self._reset_state()
             
-            # Step 3: Initialize grids (with Recess)
-            self._initialize_grids()
+            # Randomize if it's not the first one, or if explicitly requested
+            if i > 0 or self.randomize:
+                self.randomize = True
+                self._randomize_data()
             
-            # Step 4: Fill Priority 1 - Special Classes
-            self._fill_special_classes()
+            try:
+                # Step 1: Load data (if not loaded)
+                if not self.batches:
+                    self._load_data()
+                
+                # Step 2: Pre-validate (only once)
+                if i == 0 and not self.pre_validate():
+                    return [{
+                        'success': False,
+                        'error_type': 'PRE_VALIDATION_FAILED',
+                        'conflicts': self.pre_validation_errors
+                    }]
+                
+                # Step 3: Initialize grids
+                self._initialize_grids()
+                
+                # Step 4-6: Fill Slots
+                self._fill_special_classes()
+                self._fill_labs()
+                self._fill_regular_classes()
+                self._fill_empty_slots()
+                
+                # Step 7: Calculate Metrics
+                report = self.constraints.get_report()
+                score = self._calculate_quality_score(report)
+                
+                candidates.append({
+                    'grids': {
+                        'batch': copy.deepcopy(self.batch_grids),
+                        'teacher': copy.deepcopy(self.teacher_grids),
+                        'room': copy.deepcopy(self.room_grids) # Use room_grids instead of lab_grids
+                    },
+                    'score': score,
+                    'report': report,
+                    'constraints': copy.deepcopy(self.constraints)
+                })
+                
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                print(f"Candidate {i+1} failed: {e}")
+                
+        # Sort by score descending
+        candidates.sort(key=lambda x: x['score'], reverse=True)
+        return candidates
+
+    def save_candidate(self, candidate, owner) -> List[Timetable]:
+        """Save a specific candidate to the database"""
+        saved_timetables = []
+        grids = candidate['grids']['batch']
+        
+        with transaction.atomic():
+            for batch_id, grid_obj in grids.items():
+                batch = next((b for b in self.batches if b.id == batch_id), None)
+                if not batch: continue
+                
+                timetable = Timetable.objects.create(
+                    batch=batch,
+                    semester=self.semester,
+                    status='DRAFT',
+                    title=f"Generated Timetable (Score: {candidate['score']})",
+                    owner=owner,
+                    quality_score=candidate['score']
+                )
+                
+                # Save Cells
+                for (day, period), assignment in grid_obj.grid.items():
+                    if not assignment:
+                        continue
+                        
+                    if assignment.get('is_recess'):
+                        TimetableCell.objects.create(
+                            timetable=timetable,
+                            day=day,
+                            period=period,
+                            is_break=True,
+                            subject=None,
+                            faculty=None,
+                            room=None,
+                            is_lab=False
+                        )
+                        continue
+
+                    # Handle Guest Lecturer / Mock Objects (Negative IDs)
+                    subject = assignment['subject']
+                    teacher = assignment['teacher']
+                    room = assignment['room']
+                    
+                    subject_fk = subject
+                    subject_name = subject.name if subject else ""
+                    
+                    # Check for mock subject (negative ID)
+                    if subject and getattr(subject, 'id', 0) < 0:
+                        subject_fk = None
+                        
+                    teacher_fk = teacher
+                    teacher_name = teacher.name if teacher else ""
+                    
+                    # Check for mock teacher (negative ID)
+                    if teacher and getattr(teacher, 'id', 0) < 0:
+                        teacher_fk = None
+
+                    TimetableCell.objects.create(
+                        timetable=timetable,
+                        day=day,
+                        period=period,
+                        subject=subject_fk,
+                        subject_name=subject_name,
+                        faculty=teacher_fk,
+                        faculty_name=teacher_name,
+                        room=room,
+                        is_lab=assignment.get('is_lab', False),
+                        is_break=False
+                    )
+                
+                saved_timetables.append(timetable)
             
-            # Step 5: Fill Priority 2 - Labs
-            self._fill_labs()
+            # Save Report
+            self._save_constraint_report(saved_timetables[0] if saved_timetables else None, candidate['report'])
             
-            # Step 6: Fill Priority 3 - Regular Classes
-            self._fill_regular_classes()
-            
-            # Step 6B: Fill Empty Slots (NEW - ensure no gaps)
-            self._fill_empty_slots()
-            
-            # Step 7: Check 40% threshold
-            report = self.constraints.get_report()
-            unfulfilled_pct = self.constraints.unfulfilled_percentage()
-            
-            if unfulfilled_pct > 60.0:
-                print(f"⚠️ Warning: High unfulfilled percentage ({unfulfilled_pct:.1f}%), but returning timetable as requested.")
-                # return {
-                #     'success': False,
-                #     'error_type': 'THRESHOLD_EXCEEDED',
-                #     'unfulfilled_percentage': unfulfilled_pct,
-                #     'report': report,
-                #     'suggestions': self._get_improvement_suggestions(report)
-                # }
-            
-            # Step 8: Save to database
-            with transaction.atomic():
-                timetables = self._save_timetables()
-                constraint_report = self._save_constraint_report(timetables[0] if timetables else None, report)
-            
-            duration = time.time() - self.start_time
-            
-            return {
-                'success': True,
-                'timetables': [tt.id for tt in timetables],
-                'constraint_report': constraint_report.id if constraint_report else None,
-                'fulfillment_percentage': report['fulfillment_percentage'],
-                'generation_duration_seconds': duration
-            }
-            
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return {
-                'success': False,
-                'error_type': 'GENERATION_ERROR',
-                'error_message': str(e),
-                'traceback': str(e.__traceback__)
-            }
-    
+        return saved_timetables
+
+    def _reset_state(self):
+        """Reset grids and constraints for new candidate"""
+        self.batch_grids = {}
+        self.teacher_grids = {}
+        self.lab_grids = {}
+        self.room_grids = {}
+        self.constraints = ConstraintTracker()
+        
+        # Reset Global Lists and Trackers
+        self.global_busy_list = {
+            'teacher': defaultdict(lambda: defaultdict(set)),
+            'room': defaultdict(lambda: defaultdict(set))
+        }
+        self.workload_tracker = defaultdict(int)
+        self.daily_workload_tracker = defaultdict(lambda: defaultdict(int))
+
+    def _randomize_data(self):
+        """Shuffle data for variation"""
+        import random
+        random.shuffle(self.subjects)
+        random.shuffle(self.teachers)
+        # Re-sort subjects to keep Labs priority but shuffled within
+        lab_subjects = [s for s in self.subjects if s.is_lab]
+        other_subjects = [s for s in self.subjects if not s.is_lab]
+        self.subjects = lab_subjects + other_subjects
+
+    def _calculate_quality_score(self, report):
+        """Calculate a quality score 0-100"""
+        base_score = 100
+        unfulfilled = 100.0 - report['fulfillment_percentage']
+        base_score -= unfulfilled
+        return max(0, round(base_score, 2))
+
+    def generate_suggestions(self, candidate):
+        """Generate suggestions based on candidate report"""
+        report = candidate['report']
+        suggestions = []
+        if report['fulfillment_percentage'] < 100.0:
+            suggestions.append("Check teacher availability for unassigned subjects.")
+        return suggestions
+
     def _load_data(self):
         """Load all necessary data for generation"""
         import random
@@ -170,6 +290,43 @@ class PriorityQueueGenerator:
                 is_active=True
             ).select_related('batch', 'subject', 'teacher', 'room')
         )
+        
+        # Load Ad-Hoc Special Classes from Config
+        adhoc_classes = self.config.get('special_classes', [])
+        if adhoc_classes:
+            print(f"Loading {len(adhoc_classes)} ad-hoc special classes...")
+            for i, ac in enumerate(adhoc_classes):
+                try:
+                    # Create temporary/Mock objects for Guest Lecturers/Subjects
+                    # We use negative IDs to avoid collision with real DB IDs
+                    
+                    # Mock Teacher
+                    teacher = Faculty(
+                        id=-1000 - i, 
+                        name=ac['teacher_name'],
+                        email=f"guest_{i}@example.com"
+                    )
+                    
+                    # Mock Subject
+                    subject = Subject(
+                        id=-1000 - i,
+                        name=ac['subject_name'],
+                        code=f"SPL_{i}"
+                    )
+                    
+                    # Create mock object
+                    mock_sc = SpecialClass(
+                        batch=self.batches[0], # Default to first batch
+                        subject=subject,
+                        teacher=teacher,
+                        day=ac['day'],
+                        lecture_number=ac['period'],
+                        semester=self.semester,
+                        is_active=True
+                    )
+                    self.special_classes.append(mock_sc)
+                except Exception as e:
+                    print(f"Failed to load ad-hoc special class: {e}")
         
         # Load subjects from curriculum
         batch_course_ids = [b.course_id for b in self.batches if b.course_id]
@@ -190,20 +347,25 @@ class PriorityQueueGenerator:
         # Load labs (rooms with type='Lab')
         self.labs = list(Room.objects.filter(room_type='Lab'))
         
-        # NEW: Randomize data order if requested
+        # Sort Subjects by Priority: Labs > Core > Elective
+        # We assume 'is_lab' is on Subject model. For Core/Elective, we might need a field or assumption.
+        # Assuming 'is_lab' is the primary differentiator for now.
+        self.subjects.sort(key=lambda s: (not s.is_lab, s.name))
+
+        # NEW: Randomize data order if requested (for retries)
         if self.randomize:
             random.shuffle(self.subjects)
+            # Re-sort to keep Labs first even after shuffle? 
+            # Actually, for retries, full shuffle might be better to break gridlocks.
+            # But let's keep Labs priority high.
+            lab_subjects = [s for s in self.subjects if s.is_lab]
+            other_subjects = [s for s in self.subjects if not s.is_lab]
+            random.shuffle(lab_subjects)
+            random.shuffle(other_subjects)
+            self.subjects = lab_subjects + other_subjects
+            
             random.shuffle(self.teachers)
             random.shuffle(self.labs)
-    
-    def _initialize_constraint_graph(self):
-        """Initialize the Multi-Layer Constraint Model"""
-        # Add all L1 hard constraints
-        validator = HardConstraintValidator()
-        for constraint in validator.get_all_constraints():
-            self.constraint_graph.add_constraint(ConstraintType.HARD, constraint)
-        
-        print(f"\n🔧 Constraint Graph initialized with {len(validator.get_all_constraints())} hard constraints")
     
     def pre_validate(self) -> bool:
         """Check basic feasibility before attempting generation"""
@@ -298,46 +460,91 @@ class PriorityQueueGenerator:
         from .models import Timetable, TimetableCell
         
         # Get all timetables for this semester (university-wide) including DRAFT
-        # This prevents conflicts even when generating multiple sections back-to-back
-        existing_timetables = Timetable.objects.filter(
+        all_timetables = Timetable.objects.filter(
             semester=self.semester,
-            status__in=['APPROVED', 'ACTIVE', 'DRAFT']  # *** FIXED: Include DRAFT ***
+            status__in=['APPROVED', 'ACTIVE', 'DRAFT']
         ).exclude(
             batch__in=self.batches  # Exclude current batches being generated
-        )
+        ).select_related('batch')
         
-        if not existing_timetables.exists():
-            return  # No existing timetables to check
+        if not all_timetables.exists():
+            return
+            
+        # Group by batch
+        batch_timetables = defaultdict(list)
+        for tt in all_timetables:
+            batch_timetables[tt.batch_id].append(tt)
+            
+        # Select ONE representative per batch
+        selected_timetables = []
+        for batch_id, tts in batch_timetables.items():
+            # Priority: APPROVED > ACTIVE > DRAFT (Highest Score)
+            approved = [t for t in tts if t.status == 'APPROVED']
+            if approved:
+                selected_timetables.append(approved[0])
+                continue
+                
+            active = [t for t in tts if t.status == 'ACTIVE']
+            if active:
+                selected_timetables.append(active[0])
+                continue
+                
+            # If only drafts, pick best score
+            drafts = [t for t in tts if t.status == 'DRAFT']
+            if drafts:
+                drafts.sort(key=lambda x: x.quality_score or 0, reverse=True)
+                selected_timetables.append(drafts[0])
         
-        print(f"\n🔍 Loading {existing_timetables.count()} existing timetables to prevent conflicts...")
+        print(f"\n🔍 Loading {len(selected_timetables)} existing timetables to prevent conflicts...")
         
         # Mark teachers and rooms as occupied based on existing cells
-        for timetable in existing_timetables:
+        for timetable in selected_timetables:
             cells = TimetableCell.objects.filter(timetable=timetable).select_related('faculty', 'room')
             
             for cell in cells:
                 # Mark teacher as occupied
-                if cell.faculty_id and cell.faculty_id in self.teacher_grids:
-                    try:
-                        # Mark this slot as occupied (teacher is teaching another batch)
-                        self.teacher_grids[cell.faculty_id].mark_occupied(
-                            cell.day,
-                            cell.period,
-                            f"Teaching {timetable.batch.code}"
-                        )
-                    except Exception:
-                        pass  # Slot might already be marked
+                if cell.faculty_id:
+                    # Add to Global Dynamic List
+                    self.global_busy_list['teacher'][cell.day][cell.period].add(cell.faculty_id)
+                    
+                    # Track Workload
+                    self.workload_tracker[cell.faculty_id] += 1
+                    self.daily_workload_tracker[cell.faculty_id][cell.day] += 1
+                    
+                    if cell.faculty_id in self.teacher_grids:
+                        try:
+                            self.teacher_grids[cell.faculty_id].mark_occupied(
+                                cell.day,
+                                cell.period,
+                                f"Teaching {timetable.batch.code}"
+                            )
+                        except Exception:
+                            pass
                 
                 # Mark room as occupied
-                if cell.room_id and cell.room_id in self.lab_grids:
-                    try:
-                        self.lab_grids[cell.room_id].mark_occupied(
-                            cell.day,
-                            cell.period,
-                            f"Used by {timetable.batch.code}"
-                        )
-                    except Exception:
-                        pass
+                if cell.room_id:
+                    # Add to Global Dynamic List
+                    self.global_busy_list['room'][cell.day][cell.period].add(cell.room_id)
+                    
+                    if cell.room_id in self.lab_grids:
+                        try:
+                            self.lab_grids[cell.room_id].mark_occupied(
+                                cell.day,
+                                cell.period,
+                                f"Used by {timetable.batch.code}"
+                            )
+                        except Exception:
+                            pass
+                    # Also mark in unified room_grids if present
+                    if cell.room_id in self.room_grids:
+                         try:
+                            self.room_grids[cell.room_id].mark_occupied(
+                                cell.day,
+                                cell.period,
+                                f"Used by {timetable.batch.code}"
+                            )
+                         except Exception:
+                            pass
         
         print(f"   ✅ Marked occupied slots from existing timetables")
     
@@ -376,12 +583,12 @@ class PriorityQueueGenerator:
                 self.constraints.mark_unfulfilled('special_class', str(special_class.id), str(e))
     
     def _fill_labs(self):
-        """Priority 2: Schedule lab sessions (MAX 2 consecutive slots, MAX 2 labs per day)"""
+        """Priority 2: Schedule lab sessions (MAX 2 consecutive slots, MAX 1 lab per day)"""
         lab_subjects = [s for s in self.subjects if s.is_lab]
         
         # Track lab assignments per day per subject
         lab_assignments_per_day = defaultdict(lambda: defaultdict(int))
-        # Track total labs per batch per day (NEW CONSTRAINT)
+        # Track total labs per batch per day (NEW CONSTRAINT: Max 1)
         labs_per_day = defaultdict(lambda: defaultdict(int))
         
         # Sort by lab duration (longer labs first)
@@ -395,59 +602,76 @@ class PriorityQueueGenerator:
             for batch in self.batches:
                 scheduled = False
                 
-                # Find consecutive slots
-                for day in self.working_days:
-                    if scheduled:
-                        break
+                # CONSTRAINT: Labs only in 2nd half (after recess)
+                # Start checking from recess_period + 1
+                start_period_index = self.recess_period + 1
+                
+                # Try to find a slot
+                assigned = False
+                # Randomize days to avoid stacking everything on Monday
+                days = list(self.working_days)
+                if self.randomize:
+                    import random
+                    random.shuffle(days)
                     
-                    # CONSTRAINT: Only one lab session per subject per day
-                    if lab_assignments_per_day[batch.id][(day, lab_subject.id)] > 0:
+                for day in days:
+                    if assigned: break
+                    
+                    # Check max labs per day
+                    if labs_per_day[batch.id][day] >= 1:
                         continue
                     
-                    # CONSTRAINT: Max 2 labs per day (NEW)
-                    if labs_per_day[batch.id][day] >= 2:
-                        continue
+                    # Check slots in 2nd half
+                    # We need 'duration' consecutive slots
+                    # Range: from start_period_index to (lectures_per_day - duration + 1)
+                    possible_starts = list(range(start_period_index, self.lectures_per_day - duration + 2))
                     
-                    for start_lecture in range(1, self.lectures_per_day - duration + 2):
-                        # Check if consecutive slots are free
-                        if self._has_consecutive_free_slots(batch.id, day, start_lecture, duration):
+                    if not possible_starts:
+                        continue
+                        
+                    if self.randomize:
+                        random.shuffle(possible_starts)
+                        
+                    for start_lecture in possible_starts:
+                        if assigned: break
+                        
+                        # Check consecutive slots
+                        slots_ok = True
+                        for i in range(duration):
+                            lecture_num = start_lecture + i
+                            # Check batch availability
+                            if self.batch_grids[batch.id].is_occupied(day, lecture_num):
+                                slots_ok = False
+                                break
+                            
                             # Find teacher
                             teacher = self._find_teacher_for_subject(lab_subject)
                             if not teacher:
-                                continue
-                            
+                                slots_ok = False
+                                break
+                                
+                            # Check teacher availability
+                            if self.teacher_grids[teacher.id].is_occupied(day, lecture_num):
+                                slots_ok = False
+                                break
+                                
+                            # Check Global Dynamic List (Teacher)
+                            if teacher.id in self.global_busy_list['teacher'][day][lecture_num]:
+                                slots_ok = False
+                                break
+                                
                             # Find lab room
                             lab_room = self._find_free_lab_room(day, start_lecture, duration)
                             if not lab_room:
-                                continue
-                            
-                            # *** MLCM: Validate Hard Constraints ***
-                            # Check if this assignment violates any L1 hard constraints
-                            is_valid_assignment = True
-                            
-                            for i in range(duration):
-                                lecture_num = start_lecture + i
-                                context = {
-                                    'batch_id': batch.id,
-                                    'teacher': teacher,
-                                    'room': lab_room,
-                                    'day': day,
-                                    'period': lecture_num,
-                                    'subject': lab_subject,
-                                    'teacher_grid': self.teacher_grids[teacher.id],
-                                    'room_grid': self.lab_grids[lab_room.id]
-                                }
+                                slots_ok = False
+                                break
                                 
-                                is_valid, violations = self.constraint_graph.validate_hard_constraints(context)
-                                if not is_valid:
-                                    is_valid_assignment = False
-                                    break
+                        if slots_ok:
+                            # Re-find teacher and room (redundant but safe)
+                            teacher = self._find_teacher_for_subject(lab_subject)
+                            lab_room = self._find_free_lab_room(day, start_lecture, duration)
                             
-                            if not is_valid_assignment:
-                                continue
-                            # *** End MLCM Validation ***
-                            
-                            # Assign all consecutive slots
+                            # Assign
                             try:
                                 for i in range(duration):
                                     lecture_num = start_lecture + i
@@ -456,30 +680,30 @@ class PriorityQueueGenerator:
                                         'teacher': teacher,
                                         'room': lab_room,
                                         'is_lab': True,
-                                        'is_special': False,
+                                        'is_recess': False,
                                         'priority': 2
                                     }
-                                    
                                     self.batch_grids[batch.id].assign(day, lecture_num, assignment)
                                     self.teacher_grids[teacher.id].assign(day, lecture_num, assignment)
                                     self.lab_grids[lab_room.id].assign(day, lecture_num, assignment)
-                                
-                                # Mark as assigned for this day
-                                lab_assignments_per_day[batch.id][(day, lab_subject.id)] += 1
-                                labs_per_day[batch.id][day] += 1  # Increment total labs for day
-                                
-                                self.constraints.mark_fulfilled('lab', f'{lab_subject.id}_{batch.id}')
+                                    
+                                    # Track Workload
+                                    self.workload_tracker[teacher.id] += 1
+                                    self.daily_workload_tracker[teacher.id][day] += 1
+                                    
+                                labs_per_day[batch.id][day] += 1
+                                assigned = True
                                 scheduled = True
+                                self.constraints.mark_fulfilled('LAB_PLACEMENT', f"{lab_subject.name} - {batch.code}")
                                 break
-                                
-                            except CellAlreadyOccupiedError as e:
-                                self.constraints.mark_unfulfilled('lab', f'{lab_subject.id}_{batch.id}', str(e))
+                            except CellAlreadyOccupiedError:
+                                continue
                 
                 if not scheduled:
                     self.constraints.mark_unfulfilled(
                         'lab',
                         f'{lab_subject.id}_{batch.id}',
-                        'Could not find consecutive free slots'
+                        'Could not find consecutive free slots in 2nd half'
                     )
     
     def _fill_regular_classes(self):
@@ -496,8 +720,8 @@ class PriorityQueueGenerator:
                 hours_assigned = 0
                 
                 while hours_assigned < hours_needed:
-                    # Find next available slot with constraint
-                    slot = self._find_next_available_slot_with_limit(
+                    # Find BEST available slot with constraint and scoring
+                    slot = self._find_best_slot(
                         batch.id, subject, subject_classes_per_day
                     )
                     
@@ -516,6 +740,15 @@ class PriorityQueueGenerator:
                             
                             self.batch_grids[batch.id].assign(day, lecture_num, assignment)
                             self.teacher_grids[teacher.id].assign(day, lecture_num, assignment)
+                            
+                            # Mark room as occupied
+                            if room.id not in self.room_grids:
+                                self.room_grids[room.id] = TimetableGrid(room.id, 'ROOM', self.working_days, self.lectures_per_day)
+                            self.room_grids[room.id].assign(day, lecture_num, assignment)
+                            
+                            # Track Workload
+                            self.workload_tracker[teacher.id] += 1
+                            self.daily_workload_tracker[teacher.id][day] += 1
                             
                             # Track subject classes for this day
                             subject_classes_per_day[batch.id][day][subject.id] += 1
@@ -545,15 +778,38 @@ class PriorityQueueGenerator:
         
         return True
     
-    def _find_teacher_for_subject(self, subject: Subject) -> Optional[Faculty]:
-        """Find an available teacher who can teach this subject"""
+    def _find_teacher_for_subject(self, subject: Subject, day=None) -> Optional[Faculty]:
+        """Find an available teacher who can teach this subject and fits workload constraints"""
         faculty_subjects = FacultySubject.objects.filter(
             subject=subject,
             faculty__in=self.teachers
         ).select_related('faculty')
         
+        # Sort by current workload (Least Loaded First) to balance load
+        candidates = []
         for fs in faculty_subjects:
-            return fs.faculty
+            teacher = fs.faculty
+            current_load = self.workload_tracker[teacher.id]
+            max_load = self.MAX_WORKLOAD.get(teacher.rank, self.MAX_WORKLOAD['default'])
+            
+            # Check Weekly Limit
+            if current_load >= max_load:
+                continue
+                
+            # Check Daily Limit (if day is provided)
+            # Limit: n - 1 (where n = lectures_per_day)
+            if day:
+                daily_load = self.daily_workload_tracker[teacher.id][day]
+                if daily_load >= (self.lectures_per_day - 1):
+                    continue
+            
+            candidates.append((teacher, current_load))
+            
+        # Sort by load ascending
+        candidates.sort(key=lambda x: x[1])
+        
+        if candidates:
+            return candidates[0][0]
         
         return None
     
@@ -567,7 +823,12 @@ class PriorityQueueGenerator:
             # Check if all slots are free
             all_free = True
             for i in range(duration):
+                # Check Local Grid
                 if lab_grid.is_occupied(day, start_lecture + i):
+                    all_free = False
+                    break
+                # Check Global Dynamic List
+                if lab.id in self.global_busy_list['room'][day][start_lecture + i]:
                     all_free = False
                     break
             
@@ -576,8 +837,50 @@ class PriorityQueueGenerator:
         
         return None
     
-    def _find_next_available_slot(self, batch_id: int, subject: Subject) -> Optional[Tuple]:
-        """Find next available slot for regular class"""
+    def _calculate_slot_score(self, day, lecture_num, teacher, room, batch_id):
+        """Calculate score for a slot based on optimization strategy"""
+        score = 100  # Base score
+        
+        # Strategy: TEACHER_PREF (Prioritize mid-day slots 2, 3, 4)
+        if self.optimization_strategy == 'TEACHER_PREF':
+            if lecture_num in [2, 3, 4]:
+                score += 30
+            elif lecture_num == 1 or lecture_num == self.lectures_per_day:
+                score -= 10
+        
+        # Strategy: MIN_DISTANCE (Mock: Bonus for same room as previous class)
+        if self.optimization_strategy == 'MIN_DISTANCE':
+            # Check teacher's previous slot
+            prev_slot = lecture_num - 1
+            if prev_slot > 0:
+                teacher_grid = self.teacher_grids.get(teacher.id)
+                if teacher_grid and teacher_grid.is_occupied(day, prev_slot):
+                    score += 10
+        
+        # Strategy: PEAK_BALANCING (Avoid globally busy slots)
+        if self.optimization_strategy == 'PEAK_BALANCING':
+            if lecture_num == 3 or lecture_num == 4:
+                score -= 10
+        
+        # General Fairness: Penalty if teacher already has many classes this day
+        teacher_grid = self.teacher_grids.get(teacher.id)
+        if teacher_grid:
+            daily_load = 0
+            for i in range(1, self.lectures_per_day + 1):
+                if teacher_grid.is_occupied(day, i):
+                    daily_load += 1
+            if daily_load > 2:
+                score -= 20
+        
+        # Random noise for variation
+        import random
+        if self.randomize:
+            score += random.randint(-15, 15)
+            
+        return score
+
+    def _find_best_slot(self, batch_id: int, subject: Subject, subject_classes_per_day: dict) -> Optional[Tuple]:
+        """Find BEST available slot based on scoring (replaces First Fit)"""
         batch_grid = self.batch_grids.get(batch_id)
         if not batch_grid:
             return None
@@ -591,46 +894,17 @@ class PriorityQueueGenerator:
         
         # Find room (lecture hall)
         lecture_rooms = list(Room.objects.filter(room_type='Lecture'))
-        
-        # Scan grid for free slot
-        for day in self.working_days:
-            for lecture_num in range(1, self.lectures_per_day + 1):
-                # Check batch grid
-                if batch_grid.is_occupied(day, lecture_num):
-                    continue
-                
-                # Check teacher grid
-                if teacher_grid and teacher_grid.is_occupied(day, lecture_num):
-                    continue
-                
-                # Find free room
-                for room in lecture_rooms:
-                    # Simple check: assume room is free (can be enhanced)
-                    return (day, lecture_num, teacher, room)
-        
-        return None
-    
-    def _find_next_available_slot_with_limit(self, batch_id: int, subject: Subject, subject_classes_per_day: dict) -> Optional[Tuple]:
-        """Find next available slot for regular class with MAX 2 per subject per day constraint"""
-        batch_grid = self.batch_grids.get(batch_id)
-        if not batch_grid:
+        if not lecture_rooms:
             return None
+            
+        best_slot = None
+        best_score = -float('inf')
         
-        # Find teacher
-        teacher = self._find_teacher_for_subject(subject)
-        if not teacher:
-            return None
-        
-        teacher_grid = self.teacher_grids.get(teacher.id)
-        
-        # Find room (lecture hall)
-        lecture_rooms = list(Room.objects.filter(room_type='Lecture'))
-        
-        # Scan grid for free slot
+        # Scan ALL slots to find the best one
         for day in self.working_days:
-            # CONSTRAINT: Max 2 classes of same subject per day (NEW)
+            # CONSTRAINT: Max 2 classes of same subject per day
             if subject_classes_per_day[batch_id][day][subject.id] >= 2:
-                continue  # Skip this day, already has 2 classes
+                continue
             
             for lecture_num in range(1, self.lectures_per_day + 1):
                 # Check batch grid
@@ -640,220 +914,166 @@ class PriorityQueueGenerator:
                 # Check teacher grid
                 if teacher_grid and teacher_grid.is_occupied(day, lecture_num):
                     continue
+                    
+                # Check Global Dynamic List (Teacher)
+                if teacher.id in self.global_busy_list['teacher'][day][lecture_num]:
+                    continue
                 
                 # Find free room
+                selected_room = None
                 for room in lecture_rooms:
-                    # *** MLCM: Validate Hard Constraints ***
-                    context = {
-                        'batch_id': batch_id,
-                        'teacher': teacher,
-                        'room': room,
-                        'day': day,
-                        'period': lecture_num,
-                        'subject': subject,
-                        'teacher_grid': teacher_grid,
-                        'room_grid': None
-                    }
-                    
-                    is_valid, _ = self.constraint_graph.validate_hard_constraints(context)
-                    if not is_valid:
+                    # Check Global Dynamic List (Room)
+                    if room.id in self.global_busy_list['room'][day][lecture_num]:
                         continue
-                    # *** End MLCM Validation ***
+
+                    # Check if room is occupied in our local room_grids
+                    # We need to ensure we have room_grids initialized for all rooms, not just labs
+                    if room.id not in self.room_grids:
+                        # Lazy initialization if not present (though should be done in _initialize_grids)
+                        self.room_grids[room.id] = TimetableGrid(room.id, 'ROOM', self.working_days, self.lectures_per_day)
+                        
+                    if not self.room_grids[room.id].is_occupied(day, lecture_num):
+                        selected_room = room
+                        break
+                
+                if selected_room:
+                    # Calculate score
+                    score = self._calculate_slot_score(day, lecture_num, teacher, selected_room, batch_id)
                     
-                    return (day, lecture_num, teacher, room)
+                    if score > best_score:
+                        best_score = score
+                        best_slot = (day, lecture_num, teacher, selected_room)
         
-        return None
+        return best_slot
     
     def _fill_empty_slots(self):
         """Fill any remaining empty slots to ensure no gaps (Priority 4)"""
-        print("\n🔧 Filling empty slots to ensure complete timetable...")
-        
-        regular_subjects = [s for s in self.subjects if not s.is_lab]
-        if not regular_subjects:
-            return
-        
-        filled_count = 0
-        
+        # Aggressively fill gaps with ANY subject that fits hard constraints
         for batch in self.batches:
-            batch_grid = self.batch_grids.get(batch.id)
-            if not batch_grid:
-                continue
+            batch_grid = self.batch_grids[batch.id]
             
             for day in self.working_days:
                 for lecture_num in range(1, self.lectures_per_day + 1):
+                    # Skip if already occupied or recess
                     if batch_grid.is_occupied(day, lecture_num):
                         continue
-                    
-                    # Try to fill with any available subject
+                        
+                    # Try to find ANY subject
+                    # Sort subjects by "least assigned" to balance load? 
+                    # Or just random shuffle to avoid bias
+                    subjects_pool = list(self.subjects)
+                    if self.randomize:
+                        import random
+                        random.shuffle(subjects_pool)
+                        
                     filled = False
-                    for subject in regular_subjects:
-                        if filled:
-                            break
+                    for subject in subjects_pool:
+                        if subject.is_lab: continue # Don't fill single slots with labs
                         
                         teacher = self._find_teacher_for_subject(subject)
-                        if not teacher:
-                            continue
+                        if not teacher: continue
                         
                         teacher_grid = self.teacher_grids.get(teacher.id)
                         if teacher_grid and teacher_grid.is_occupied(day, lecture_num):
                             continue
-                        
+                            
+                        # Check Global Dynamic List (Teacher)
+                        if teacher.id in self.global_busy_list['teacher'][day][lecture_num]:
+                            continue
+                            
+                        # Find room
                         lecture_rooms = list(Room.objects.filter(room_type='Lecture'))
+                        selected_room = None
                         for room in lecture_rooms:
+                            # Check Global Dynamic List (Room)
+                            if room.id in self.global_busy_list['room'][day][lecture_num]:
+                                continue
+                                
+                            if room.id not in self.room_grids:
+                                self.room_grids[room.id] = TimetableGrid(room.id, 'ROOM', self.working_days, self.lectures_per_day)
+                            if not self.room_grids[room.id].is_occupied(day, lecture_num):
+                                selected_room = room
+                                break
+                        
+                        if selected_room:
+                            # Assign
+                            assignment = {
+                                'subject': subject,
+                                'teacher': teacher,
+                                'room': selected_room,
+                                'is_lab': False,
+                                'is_special': False,
+                                'priority': 4 # Gap filler
+                            }
+                            
                             try:
-                                assignment = {
-                                    'subject': subject,
-                                    'teacher': teacher,
-                                    'room': room,
-                                    'is_lab': False,
-                                    'is_special': False,
-                                    'priority': 4
-                                }
-                                
                                 batch_grid.assign(day, lecture_num, assignment)
-                                if teacher_grid:
-                                    teacher_grid.assign(day, lecture_num, assignment)
+                                teacher_grid.assign(day, lecture_num, assignment)
+                                self.room_grids[selected_room.id].assign(day, lecture_num, assignment)
                                 
-                                filled_count += 1
+                                # Track Workload
+                                self.workload_tracker[teacher.id] += 1
+                                self.daily_workload_tracker[teacher.id][day] += 1
+                                
+                                self.constraints.mark_fulfilled('gap_fill', f'{subject.name}_{batch.code}')
                                 filled = True
                                 break
                             except CellAlreadyOccupiedError:
                                 continue
                     
-                    # *** FALLBACK: If still empty, assign Library/Self Study ***
                     if not filled:
-                        try:
-                            # Create placeholder objects
-                            library_subject = MockObject("Library", code="LIB")
-                            self_study_teacher = MockObject("Self Study", code="SLF")
-                            library_room = MockObject("Library Hall", code="L-HALL")
-                            
-                            assignment = {
-                                'subject': library_subject,
-                                'teacher': self_study_teacher,
-                                'room': library_room,
-                                'is_lab': False,
-                                'is_special': False,
-                                'priority': 5  # Lowest priority
-                            }
-                            
-                            batch_grid.assign(day, lecture_num, assignment)
-                            # No teacher grid to update for placeholder
-                            
-                            # Mark as fulfilled so it counts towards success score
-                            self.constraints.mark_fulfilled('library', f'{day}_{lecture_num}')
-                            
-                            filled_count += 1
-                            filled = True
-                        except CellAlreadyOccupiedError:
-                            pass
-        
-        print(f"   ✅ Filled {filled_count} empty slots (including Library fallback)")
+                        self.constraints.mark_unfulfilled('gap_fill', f'{batch.code}_{day}_{lecture_num}', 'No subject/teacher/room available')
 
     def _save_timetables(self) -> List[Timetable]:
-        """Save generated timetables to database"""
-        timetables = []
+        """Save generated grids to database"""
+        saved_timetables = []
         
-        # Create one timetable per batch
         for batch in self.batches:
             timetable = Timetable.objects.create(
-                title=f"{batch.code} - Semester {self.semester} - Priority Queue",
                 batch=batch,
-                owner=self.owner,
                 semester=self.semester,
                 status='DRAFT',
-                config=self.config
+                title=f"Generated Timetable - {batch.code}",
+                owner=self.owner
             )
             
-            # Create cells from grid
-            batch_grid = self.batch_grids.get(batch.id)
-            if batch_grid:
-                for (day, lecture_num), assignment in batch_grid.grid.items():
-                    if assignment:
-                        if assignment.get('is_recess'):
-                            # Create a special Recess cell
-                            TimetableCell.objects.create(
-                                timetable=timetable,
-                                day=day,
-                                period=lecture_num,
-                                subject_name="Lunch Break",
-                                is_break=True,
-                                table_type='BATCH',
-                                table_ref_id=batch.id
-                            )
-                        else:
-                            # Handle placeholder subjects/teachers
-                            subject = assignment['subject']
-                            teacher = assignment['teacher']
-                            room = assignment.get('room')
-                            
-                            # Check if they are real Django models (have pk/id) or MockObjects
-                            subject_instance = subject if hasattr(subject, 'pk') and subject.pk else None
-                            teacher_instance = teacher if hasattr(teacher, 'pk') and teacher.pk else None
-                            room_instance = room if room and hasattr(room, 'pk') and room.pk else None
-                            
-                            TimetableCell.objects.create(
-                                timetable=timetable,
-                                day=day,
-                                period=lecture_num,
-                                subject=subject_instance,
-                                subject_name=subject.name,
-                                faculty=teacher_instance,
-                                faculty_name=teacher.name,
-                                room=room_instance,
-                                room_code=room.code if room else '',
-                                is_lab=assignment.get('is_lab', False),
-                                is_special_class=assignment.get('is_special', False),
-                                priority_level=assignment.get('priority', 3),
-                                table_type='BATCH',
-                                table_ref_id=batch.id
-                            )
+            batch_grid = self.batch_grids[batch.id]
             
-            timetables.append(timetable)
-        
-        return timetables
-    
-    def _save_constraint_report(self, timetable: Optional[Timetable], report: dict) -> Optional[GenerationConstraintReport]:
-        """Save constraint report to database"""
+            for (day, period), assignment in batch_grid.grid.items():
+                if not assignment:
+                    continue
+                    
+                if assignment.get('is_recess'):
+                    continue
+                    
+                TimetableCell.objects.create(
+                    timetable=timetable,
+                    day=day,
+                    period=period,
+                    subject=assignment['subject'],
+                    faculty=assignment['teacher'],
+                    room=assignment['room'],
+                    is_lab=assignment.get('is_lab', False),
+                    is_break=False
+                )
+            
+            saved_timetables.append(timetable)
+            
+        return saved_timetables
+
+    def _get_conflict_suggestions(self):
+        return ["Add more rooms", "Hire more teachers", "Reduce batch size"]
+
+    def _save_constraint_report(self, timetable, report_data):
         if not timetable:
             return None
-        
-        unfulfilled_pct = self.constraints.unfulfilled_percentage()
-        
-        constraint_report = GenerationConstraintReport.objects.create(
+        return GenerationConstraintReport.objects.create(
             timetable=timetable,
-            total_constraints=report['total_constraints'],
-            fulfilled_constraints=report['fulfilled'],
-            unfulfilled_constraints=report['unfulfilled'],
-            fulfillment_percentage=report['fulfillment_percentage'],
-            generation_successful=unfulfilled_pct <= 40.0,
-            generation_config=self.config,
-            generation_duration_seconds=time.time() - self.start_time if self.start_time else None,
-            improvement_suggestions=self._get_improvement_suggestions(report)
+            total_constraints=report_data['total_constraints'],
+            fulfilled_constraints=report_data['fulfilled'],
+            fulfillment_percentage=report_data['fulfillment_percentage'],
+            general_conflicts=report_data['details']  # Store details in general_conflicts
         )
-        
-        return constraint_report
-    
-    def _get_conflict_suggestions(self) -> List[str]:
-        """Generate suggestions based on pre-validation errors"""
-        suggestions = []
-        for error in self.pre_validation_errors:
-            suggestions.append(error.get('suggestion', ''))
-        return suggestions
-    
-    def _get_improvement_suggestions(self, report: dict) -> List[str]:
-        """Generate improvement suggestions based on constraint report"""
-        suggestions = []
-        
-        unfulfilled_pct = self.constraints.unfulfilled_percentage()
-        
-        if unfulfilled_pct > 30:
-            suggestions.append("Consider adding Saturday as a working day to increase available slots")
-            suggestions.append("Increase lectures per day from current setting")
-        
-        if len(self.constraints.unfulfilled) > 0:
-            lab_issues = [u for u in self.constraints.unfulfilled if u['type'] == 'lab']
-            if lab_issues:
-                suggestions.append(f"Found {len(lab_issues)} lab scheduling issues - consider adding more lab rooms")
-        
-        return suggestions
+
+    def _get_improvement_suggestions(self, report):
+        return ["Check teacher availability", "Add more labs"]

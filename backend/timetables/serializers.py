@@ -6,10 +6,29 @@ from faculty.models import Faculty
 
 
 class TimetableCellSerializer(serializers.ModelSerializer):
-    subject_name = serializers.CharField(source='subject.name', read_only=True)
-    room_code = serializers.CharField(source='room.code', read_only=True)
-    faculty_name = serializers.CharField(source='faculty.name', read_only=True)
+    subject_name = serializers.SerializerMethodField()
+    room_code = serializers.SerializerMethodField()
+    faculty_name = serializers.SerializerMethodField()
     lecture_number = serializers.IntegerField(source='period', read_only=True)
+    
+    def get_subject_name(self, obj):
+        """Get subject name from string field or foreign key relationship"""
+        # Priority: string field (for special classes) > foreign key relationship
+        if obj.subject_name:
+            return obj.subject_name
+        return obj.subject.name if obj.subject else None
+    
+    def get_room_code(self, obj):
+        """Get room code from foreign key relationship"""
+        # Note: Room doesn't have a separate string field, so we only check FK
+        return obj.room.code if obj.room else None
+    
+    def get_faculty_name(self, obj):
+        """Get faculty name from string field or foreign key relationship"""
+        # Priority: string field (for special classes) > foreign key relationship
+        if obj.faculty_name:
+            return obj.faculty_name
+        return obj.faculty.name if obj.faculty else None
     
     class Meta:
         model = TimetableCell

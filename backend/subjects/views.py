@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from django.db.models import Q
 from .models import Subject
 from .serializers import SubjectSerializer
+from universities.models import Department
 
 
 class SubjectViewSet(viewsets.ModelViewSet):
@@ -13,13 +14,28 @@ class SubjectViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     
     def get_queryset(self):
-        """Allow filtering by search query"""
+        """Allow filtering by search query and restrict HODs to their course subjects"""
         queryset = super().get_queryset()
+        
+        # Filter by search query
         search = self.request.query_params.get('search', None)
         if search:
             queryset = queryset.filter(
                 Q(name__icontains=search) | Q(code__icontains=search)
             )
+            
+        # Restrict HODs to their course subjects
+        if self.request.user.role == 'hod':
+            try:
+                department = Department.objects.get(hod=self.request.user)
+                if department.course:
+                    queryset = queryset.filter(
+                        Q(curriculum_entries__course=department.course) |
+                        Q(elective_options__elective_group__course=department.course)
+                    ).distinct()
+            except Department.DoesNotExist:
+                queryset = queryset.none()
+                
         return queryset
     
     @action(detail=False, methods=['get'])

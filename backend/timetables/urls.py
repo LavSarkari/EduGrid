@@ -9,6 +9,9 @@ urlpatterns = [
     path('generate-alternatives/', views.generate_multiple_timetables, name='generate-multiple-timetables'),
     path('check-conflicts/', views.check_generation_conflicts, name='check-conflicts'),
     path('<int:timetable_id>/approve/', views.approve_timetable_alternative, name='approve-timetable'),
+    path('delete/<int:timetable_id>/', views.delete_timetable, name='delete-timetable'),
+    path('flush-all/', views.flush_all_timetables, name='flush-all-timetables'),
+    
     path('<int:timetable_id>/analytics/', views.get_timetable_analytics, name='timetable-analytics'),
     path('<int:timetable_id>/cells/', views.get_timetable_cells, name='timetable-cells'),
     

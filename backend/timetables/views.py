@@ -148,12 +148,6 @@ def generate_multiple_timetables(request):
         
         alternatives = generator.generate_alternatives(num_alternatives)
         
-        if not alternatives:
-            return Response(
-                {'error': 'Could not generate any timetables'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-        
         # Get comparison data
         comparison_data = generator.get_comparison_data()
         
@@ -177,6 +171,7 @@ def generate_multiple_timetables(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def approve_timetable_alternative(request, timetable_id):
+    print(f"DEBUG: approve_timetable_alternative called for {timetable_id} by {request.user}")
     """
     Approve a specific timetable alternative and DELETE all other drafts
     
@@ -286,22 +281,34 @@ def list_timetables(request):
     """
     user = request.user
     
+    status_param = request.query_params.get('status')
+    
     if user.role == 'hod':
         # HOD sees only their department's timetables
         from universities.models import Department
         try:
             department = Department.objects.get(hod=user)
-            timetables = Timetable.objects.filter(
-                batch__department=department
-            ).select_related('batch', 'owner')
+            filters = {'batch__department': department}
+            if status_param:
+                filters['status'] = status_param
+            else:
+                # Default behavior: Show APPROVED if no status specified? 
+                # Or show all? Let's default to APPROVED to match previous behavior
+                filters['status'] = 'APPROVED'
+                
+            timetables = Timetable.objects.filter(**filters).select_related('batch', 'owner')
         except Department.DoesNotExist:
             timetables = []
     
     elif user.role == 'university_admin':
         # Admin sees all timetables in their university
-        timetables = Timetable.objects.filter(
-            batch__department__university=user.university
-        ).select_related('batch', 'owner')
+        filters = {'batch__department__university': user.university}
+        if status_param:
+            filters['status'] = status_param
+        else:
+            filters['status'] = 'APPROVED'
+            
+        timetables = Timetable.objects.filter(**filters).select_related('batch', 'owner')
     
     else:
         # Teachers see only approved timetables
@@ -360,6 +367,49 @@ def get_timetable_details(request, timetable_id):
     }, status=status.HTTP_200_OK)
 
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_timetable(request, timetable_id):
+    """Delete a specific timetable"""
+    try:
+        timetable = Timetable.objects.get(id=timetable_id)
+        
+        # Check permissions
+        if request.user.role not in ['hod', 'university_admin']:
+            return Response({'error': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
+            
+        if request.user.role == 'hod':
+            if timetable.batch.department.hod_id != request.user.id:
+                return Response({'error': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
+        
+        timetable.delete()
+        return Response({'message': 'Timetable deleted successfully'}, status=status.HTTP_200_OK)
+    except Timetable.DoesNotExist:
+        return Response({'error': 'Timetable not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def flush_all_timetables(request):
+    """
+    Delete ALL timetables created by the current user (HOD)
+    """
+    try:
+        # Delete all timetables owned by user
+        count, _ = Timetable.objects.filter(owner=request.user).delete()
+        
+        return Response({
+            'message': f'Successfully deleted {count} timetables',
+            'deleted_count': count
+        }, status=status.HTTP_200_OK)
+        
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_timetable_cells(request, timetable_id):
@@ -385,46 +435,57 @@ def get_timetable_cells(request, timetable_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def generate_with_priority_queue(request):
-    """Generate timetable using priority queue algorithm"""
+    """Generate timetable using V2 algorithm"""
     try:
         from .priority_queue_generator import PriorityQueueGenerator
         from .priority_serializers import PriorityQueueConfigSerializer
+        from .serializers import TimetableSerializer
         
         config_serializer = PriorityQueueConfigSerializer(data=request.data)
         if not config_serializer.is_valid():
             return Response(config_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
-        generator = PriorityQueueGenerator(config_serializer.validated_data, request.user)
-        result = generator.generate()
+        data = config_serializer.validated_data
         
-        if result['success']:
+        # Initialize Generator
+        generator = PriorityQueueGenerator(
+            config=data,
+            owner=request.user
+        )
+        
+        # Generate Candidates (Top 3)
+        candidates = generator.generate(num_candidates=3)
+        
+        if not candidates:
             return Response({
-                'success': True,
-                'timetables': result['timetables'],
-                'constraint_report_id': result.get('constraint_report'),
-                'fulfillment_percentage': result.get('fulfillment_percentage')
-            }, status=status.HTTP_201_CREATED)
-        else:
-            error_type = result.get('error_type')
-            if error_type == 'PRE_VALIDATION_FAILED':
-                return Response({
-                    'success': False,
-                    'error_type': 'PRE_VALIDATION_FAILED',
-                    'conflicts': result.get('conflicts', []),
-                    'suggestions': result.get('suggestions', [])
-                }, status=status.HTTP_400_BAD_REQUEST)
-            elif error_type == 'THRESHOLD_EXCEEDED':
-                return Response({
-                    'success': False,
-                    'error_type': 'THRESHOLD_EXCEEDED',
-                    'unfulfilled_percentage': result.get('unfulfilled_percentage'),
-                    'suggestions': result.get('suggestions', [])
-                }, status=status.HTTP_400_BAD_REQUEST)
-            else:
-                return Response({
-                    'success': False,
-                    'error_message': result.get('error_message')
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                'success': False,
+                'error': 'Failed to generate any valid candidates'
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
+        results = []
+        for i, candidate in enumerate(candidates):
+            # Generate suggestions
+            suggestions = generator.generate_suggestions(candidate)
+            
+            # Save to DB
+            # We append the option number to the title to distinguish them
+            created_timetables = generator.save_candidate(candidate, request.user)
+            for t in created_timetables:
+                t.title = f"{t.title} (Option {i+1})"
+                t.save()
+                
+            results.append({
+                'option': i + 1,
+                'score': candidate['score'],
+                'timetables': TimetableSerializer(created_timetables, many=True).data,
+                'suggestions': suggestions
+            })
+        
+        return Response({
+            'success': True,
+            'message': f"Generated {len(results)} options",
+            'candidates': results
+        }, status=status.HTTP_201_CREATED)
                 
     except Exception as e:
         import traceback

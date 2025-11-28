@@ -3,25 +3,18 @@
 import { useState } from "react";
 
 interface ControlsProps {
-  timetables: any[];
   batches: any[];
-  onSelect: (timetable: any) => void;
-  selectedTimetable: any;
+  selectedBatch: string;
+  onBatchChange: (batchId: string) => void;
 }
 
-export default function Controls({ timetables, batches, onSelect, selectedTimetable }: ControlsProps) {
-  const [filterBatch, setFilterBatch] = useState<string>("");
-
-  const filteredTimetables = filterBatch
-    ? timetables.filter((t) => t.batch_id === parseInt(filterBatch))
-    : timetables;
-
+export default function Controls({ batches, selectedBatch, onBatchChange }: ControlsProps) {
   return (
     <div className="flex gap-2 flex-wrap">
       <select
         className="input"
-        value={filterBatch}
-        onChange={(e) => setFilterBatch(e.target.value)}
+        value={selectedBatch}
+        onChange={(e) => onBatchChange(e.target.value)}
       >
         <option value="">All Batches</option>
         {batches.map((b) => (

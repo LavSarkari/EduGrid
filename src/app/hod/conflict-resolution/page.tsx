@@ -313,7 +313,7 @@ export default function ConflictResolutionPage() {
 
       {loading && (
         <div className="flex justify-center items-center py-12">
-          <LoadingSpinner size="large" />
+          <LoadingSpinner size="lg" />
         </div>
       )}
 

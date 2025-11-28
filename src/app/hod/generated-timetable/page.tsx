@@ -8,43 +8,51 @@ import Controls from "./Controls";
 export default function HoDGeneratedTimetablePage() {
   const searchParams = useSearchParams();
   const timetableId = searchParams.get("id");
-  const [timetables, setTimetables] = useState<any[]>([]);
+  const [timetables, setTimetables] = useState<any[]>([]); // Approved
+  const [draftTimetables, setDraftTimetables] = useState<any[]>([]); // Drafts
   const [selectedTimetable, setSelectedTimetable] = useState<any>(null);
   const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const [filterBatch, setFilterBatch] = useState<string>("");
+  const [approving, setApproving] = useState<number | null>(null);
 
   useEffect(() => {
     loadData();
   }, []);
 
   useEffect(() => {
-    if (timetableId && timetables.length > 0) {
-      const found = timetables.find((t) => t.id === parseInt(timetableId));
+    if (timetableId) {
+      // Try to find in approved or drafts
+      const found = timetables.find((t) => t.id === parseInt(timetableId)) ||
+        draftTimetables.find((t) => t.id === parseInt(timetableId));
       if (found) {
         loadTimetableDetails(found.id);
+      } else {
+        // If not in list (maybe because lists loaded after), try fetching details directly
+        loadTimetableDetails(parseInt(timetableId));
       }
     }
-  }, [timetableId, timetables]);
+  }, [timetableId, timetables, draftTimetables]);
+
+  const filteredTimetables = filterBatch
+    ? timetables.filter((t) => t.batch_id === parseInt(filterBatch) || t.batch?.id === parseInt(filterBatch))
+    : timetables;
+
+  const filteredDrafts = filterBatch
+    ? draftTimetables.filter((t) => t.batch_id === parseInt(filterBatch) || t.batch?.id === parseInt(filterBatch))
+    : draftTimetables;
 
   const loadData = async () => {
     try {
-      const [timetablesData, batchesData] = await Promise.all([
-        timetablesAPI.getAll().catch(() => []),
+      const [approvedData, draftsData, batchesData] = await Promise.all([
+        timetablesAPI.getAll({ status: 'APPROVED' }).catch(() => []),
+        timetablesAPI.getAll({ status: 'DRAFT' }).catch(() => []),
         batchesAPI.getAll().catch(() => []),
       ]);
-      setTimetables(Array.isArray(timetablesData) ? timetablesData : []);
+      setTimetables(Array.isArray(approvedData) ? approvedData : []);
+      setDraftTimetables(Array.isArray(draftsData) ? draftsData : []);
       setBatches(Array.isArray(batchesData) ? batchesData : []);
-
-      // If timetableId is in URL, load that timetable
-      if (timetableId) {
-        const found = Array.isArray(timetablesData)
-          ? timetablesData.find((t: any) => t.id === parseInt(timetableId))
-          : null;
-        if (found) {
-          loadTimetableDetails(found.id);
-        }
-      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -73,6 +81,7 @@ export default function HoDGeneratedTimetablePage() {
     try {
       await timetablesAPI.delete(id);
       setTimetables(prev => prev.filter(t => t.id !== id));
+      setDraftTimetables(prev => prev.filter(t => t.id !== id));
       if (selectedTimetable?.id === id) {
         setSelectedTimetable(null);
       }
@@ -82,16 +91,68 @@ export default function HoDGeneratedTimetablePage() {
     }
   };
 
+  const handleApprove = async (id: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm('Approve this timetable? This will make it active and visible to others.')) return;
+
+    setApproving(id);
+    try {
+      // We use approveAlternative to ensure other drafts for same batch are cleaned up
+      // But we need to know other draft IDs for this batch?
+      // Actually, the backend 'approve_timetable_alternative' handles cleanup automatically based on batch/semester.
+      // So we can just call it with the ID.
+      // Wait, api.approveAlternative takes (id, idsToDelete).
+      // Let's use api.approve(id) if it exists or just call the endpoint.
+      // Checking api.ts... approve(id) calls PATCH /approve/. 
+      // approveAlternative calls POST /approve/ with body.
+      // The backend view 'approve_timetable_alternative' expects POST but doesn't strictly require body for cleanup logic?
+      // Let's look at backend views.py again.
+      // It says: "DELETE all other DRAFT timetables for same batch and semester".
+      // So we don't need to pass idsToDelete explicitly if the backend handles it.
+      // But api.ts approveAlternative sends { alternatives_to_delete }.
+      // Let's use api.approveAlternative(id, []) for now, assuming backend handles the rest.
+
+      await timetablesAPI.approveAlternative(id, []);
+
+      // Refresh data to move from draft to approved
+      await loadData();
+      alert('Timetable approved successfully!');
+    } catch (err: any) {
+      console.error('Failed to approve:', err);
+      alert('Failed to approve timetable');
+    } finally {
+      setApproving(null);
+    }
+  };
+
+  const handleFlushAll = async () => {
+    if (!confirm('⚠️ DANGER: Are you sure you want to DELETE ALL generated timetables?\n\nThis action cannot be undone.')) return;
+
+    try {
+      setLoading(true);
+      await timetablesAPI.flushAll();
+      setTimetables([]);
+      setDraftTimetables([]);
+      setSelectedTimetable(null);
+      alert('All timetables have been deleted.');
+    } catch (err) {
+      console.error('Failed to flush timetables:', err);
+      alert('Failed to delete all timetables');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Extract dynamic days and periods from actual timetable data
   const getDaysAndPeriods = () => {
     if (!selectedTimetable?.cells) return { days: [], periods: [] };
 
-    const uniqueDays = [...new Set(selectedTimetable.cells.map((c: any) => c.day))].sort((a, b) => {
+    const uniqueDays = [...new Set<string>(selectedTimetable.cells.map((c: any) => c.day))].sort((a, b) => {
       const dayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       return dayOrder.indexOf(a) - dayOrder.indexOf(b);
     });
 
-    const uniquePeriods = [...new Set(selectedTimetable.cells.map((c: any) => c.period))].sort((a, b) => a - b);
+    const uniquePeriods = [...new Set<number>(selectedTimetable.cells.map((c: any) => c.period))].sort((a, b) => a - b);
 
     return {
       days: uniqueDays.length > 0 ? uniqueDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -115,11 +176,20 @@ export default function HoDGeneratedTimetablePage() {
 
     selectedTimetable.cells.forEach((cell: any) => {
       if (grid[cell.day] && grid[cell.day][cell.period] !== undefined) {
-        grid[cell.day][cell.period] = {
-          subject: cell.subject_name || cell.subject?.name || "N/A",
-          room: cell.room_code || cell.room?.code || "N/A",
-          faculty: cell.faculty_name || cell.faculty?.name || "N/A",
-        };
+        if (cell.is_break) {
+          grid[cell.day][cell.period] = {
+            is_break: true,
+            subject: "Recess",
+            room: "",
+            faculty: ""
+          };
+        } else {
+          grid[cell.day][cell.period] = {
+            subject: cell.subject_name || cell.subject?.name || "N/A",
+            room: cell.room_code || cell.room?.code || "N/A",
+            faculty: cell.faculty_name || cell.faculty?.name || "N/A",
+          };
+        }
       }
     });
 
@@ -133,55 +203,138 @@ export default function HoDGeneratedTimetablePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h2 className="text-2xl font-semibold">Generated Timetables</h2>
-        <Controls
-          timetables={timetables}
-          batches={batches}
-          onSelect={handleTimetableSelect}
-          selectedTimetable={selectedTimetable}
-        />
+        <h2 className="text-2xl font-semibold">Timetables</h2>
+        <div className="flex gap-2">
+          {(timetables.length > 0 || draftTimetables.length > 0) && (
+            <button
+              onClick={handleFlushAll}
+              className="px-4 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 transition-colors text-sm font-medium flex items-center gap-2"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 6h18"></path>
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                <line x1="10" y1="11" x2="10" y2="17"></line>
+                <line x1="14" y1="11" x2="14" y2="17"></line>
+              </svg>
+              Flush All
+            </button>
+          )}
+          <Controls
+            batches={batches}
+            selectedBatch={filterBatch}
+            onBatchChange={setFilterBatch}
+          />
+        </div>
       </div>
 
-      {timetables.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-4">
-          {timetables.slice(0, 8).map((t) => (
-            <div
-              key={t.id}
-              className={`card p-4 text-sm cursor-pointer transition-colors relative group ${selectedTimetable?.id === t.id ? "bg-primary text-primary-foreground" : ""
-                }`}
-              onClick={() => handleTimetableSelect(t)}
-              onMouseEnter={() => setHoveredId(t.id)}
-              onMouseLeave={() => setHoveredId(null)}
-            >
-              <div className="font-medium">{t.title || `Timetable #${t.id}`}</div>
-              <div className="text-xs opacity-80 mt-1">{t.batch_code || t.batch?.code}</div>
-              {t.week && <div className="text-xs opacity-80">{t.week}</div>}
+      {/* Drafts Section */}
+      {filteredDrafts.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-lg font-medium text-amber-700 flex items-center gap-2">
+            <span className="bg-amber-100 p-1 rounded">📝</span> Draft Timetables
+          </h3>
+          <div className="grid gap-4 md:grid-cols-4">
+            {filteredDrafts.map((t) => (
+              <div
+                key={t.id}
+                className={`card p-4 text-sm cursor-pointer transition-all relative group border-amber-200 bg-amber-50/50 hover:border-amber-300 ${selectedTimetable?.id === t.id ? "ring-2 ring-amber-500" : ""
+                  }`}
+                onClick={() => handleTimetableSelect(t)}
+                onMouseEnter={() => setHoveredId(t.id)}
+                onMouseLeave={() => setHoveredId(null)}
+              >
+                <div className="font-medium text-amber-900">{t.title || `Draft #${t.id}`}</div>
+                <div className="text-xs text-amber-700 mt-1">{t.batch_code || t.batch?.code}</div>
+                <div className="text-xs text-amber-600">Score: {t.quality_score?.toFixed(1)}</div>
 
-              {hoveredId === t.id && (
-                <button
-                  onClick={(e) => handleDelete(t.id, e)}
-                  className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-md shadow-lg transition-all z-10"
-                  title="Delete Timetable"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                  </svg>
-                </button>
-              )}
-            </div>
-          ))}
+                <div className="flex gap-2 mt-3">
+                  <button
+                    onClick={(e) => handleApprove(t.id, e)}
+                    disabled={approving === t.id}
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs py-1.5 rounded shadow-sm transition-colors"
+                  >
+                    {approving === t.id ? '...' : 'Approve'}
+                  </button>
+                  <button
+                    onClick={(e) => handleDelete(t.id, e)}
+                    className="bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs py-1.5 px-2 rounded shadow-sm transition-colors"
+                    title="Delete"
+                  >
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
+      {/* Approved Section */}
+      <div className="space-y-4">
+        {filteredDrafts.length > 0 && <h3 className="text-lg font-medium text-gray-900">Approved Timetables</h3>}
+
+        {filteredTimetables.length > 0 ? (
+          <div className="grid gap-4 md:grid-cols-4">
+            {filteredTimetables.map((t) => (
+              <div
+                key={t.id}
+                className={`card p-4 text-sm cursor-pointer transition-colors relative group ${selectedTimetable?.id === t.id ? "bg-primary text-primary-foreground" : ""
+                  }`}
+                onClick={() => handleTimetableSelect(t)}
+                onMouseEnter={() => setHoveredId(t.id)}
+                onMouseLeave={() => setHoveredId(null)}
+              >
+                <div className="font-medium">{t.title || `Timetable #${t.id}`}</div>
+                <div className="text-xs opacity-80 mt-1">{t.batch_code || t.batch?.code}</div>
+                {t.week && <div className="text-xs opacity-80">{t.week}</div>}
+
+                {hoveredId === t.id && (
+                  <button
+                    onClick={(e) => handleDelete(t.id, e)}
+                    className="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-md shadow-lg transition-all z-10"
+                    title="Delete Timetable"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          timetables.length === 0 && draftTimetables.length === 0 && (
+            <div className="card p-8 text-center text-muted">
+              No timetables found. Create one to get started.
+            </div>
+          )
+        )}
+      </div>
+
       {selectedTimetable && (
-        <div className="overflow-x-auto">
-          <div className="mb-4">
-            <h3 className="text-lg font-semibold">{selectedTimetable.title}</h3>
-            <p className="text-sm text-muted">
-              {selectedTimetable.batch_code} • {selectedTimetable.week || "Current Week"}
-            </p>
+        <div className="overflow-x-auto mt-8">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-semibold flex items-center gap-2">
+                {selectedTimetable.title}
+                {selectedTimetable.status === 'DRAFT' && <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded">DRAFT</span>}
+              </h3>
+              <p className="text-sm text-muted">
+                {selectedTimetable.batch_code} • {selectedTimetable.week || "Current Week"}
+              </p>
+            </div>
+            {selectedTimetable.status === 'DRAFT' && (
+              <button
+                onClick={(e) => handleApprove(selectedTimetable.id, e)}
+                disabled={approving === selectedTimetable.id}
+                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow-sm transition-colors font-medium"
+              >
+                {approving === selectedTimetable.id ? 'Approving...' : 'Approve This Timetable'}
+              </button>
+            )}
           </div>
           <table className="w-full text-sm border border-border rounded-xl overflow-hidden">
             <thead>
@@ -204,15 +357,23 @@ export default function HoDGeneratedTimetablePage() {
                       className="p-3 border-b border-l border-border align-top"
                     >
                       {timetableGrid[d]?.[p] ? (
-                        <>
-                          <div className="text-xs text-muted">
-                            {timetableGrid[d][p].subject}
+                        timetableGrid[d][p].is_break ? (
+                          <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
+                            <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
                           </div>
-                          <div className="text-sm">{timetableGrid[d][p].room}</div>
-                          <div className="text-xs text-muted">
-                            {timetableGrid[d][p].faculty}
-                          </div>
-                        </>
+                        ) : (
+                          <>
+                            <div className="font-medium text-sm text-primary">
+                              {timetableGrid[d][p].subject}
+                            </div>
+                            <div className="text-xs text-muted">
+                              {timetableGrid[d][p].room}
+                            </div>
+                            <div className="text-xs text-muted">
+                              {timetableGrid[d][p].faculty}
+                            </div>
+                          </>
+                        )
                       ) : (
                         <div className="text-xs text-muted">—</div>
                       )}
@@ -222,12 +383,6 @@ export default function HoDGeneratedTimetablePage() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {!selectedTimetable && timetables.length === 0 && (
-        <div className="card p-8 text-center text-muted">
-          No timetables generated yet. Create one to get started.
         </div>
       )}
     </div>

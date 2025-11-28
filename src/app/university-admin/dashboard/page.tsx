@@ -21,12 +21,14 @@ export default function UniversityAdminDashboard() {
   }, [user]);
 
   const loadData = async () => {
+    if (!user?.university_id) return;
+
     try {
       const [coursesData, deptsData, hodsData, uniData] = await Promise.all([
-        coursesAPI.getAll(user?.university_id).catch(() => []),
-        departmentsAPI.getAll(user?.university_id).catch(() => []),
+        coursesAPI.getAll(user.university_id).catch(() => []),
+        departmentsAPI.getAll(user.university_id).catch(() => []),
         hodManagementAPI.getAll().catch(() => []),
-        universitiesAPI.getById(user?.university_id!).catch(() => null),
+        universitiesAPI.getById(user.university_id).catch(() => null),
       ]);
       // Ensure arrays are always arrays
       setCourses(Array.isArray(coursesData) ? coursesData : []);

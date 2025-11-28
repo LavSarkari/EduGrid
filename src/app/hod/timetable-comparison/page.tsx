@@ -59,10 +59,59 @@ export default function TimetableComparisonPage() {
     }, []);
 
     const loadComparisonData = async () => {
+        const idsStr = searchParams.get("ids");
         const batchId = searchParams.get("batch_id");
         const semester = searchParams.get("semester");
         const configStr = searchParams.get("config");
 
+        if (idsStr) {
+            // Load specific timetables (New Flow)
+            try {
+                const ids = idsStr.split(',').map(id => parseInt(id));
+                const promises = ids.map(id => timetablesAPI.getById(id));
+                const results = await Promise.all(promises);
+
+                // Map to Alternative interface
+                const mappedAlternatives: Alternative[] = results.map((t: any, index: number) => ({
+                    timetable_id: t.id,
+                    alternative_number: index + 1,
+                    title: t.title,
+                    status: t.status,
+                    quality_score: t.quality_score || 0,
+                    conflict_count: t.total_conflicts || 0,
+                    workload_balance: t.workload_balance_score || 0,
+                    constraint_satisfaction_rate: t.constraint_satisfaction_rate || 0,
+                    room_utilization_percentage: t.room_utilization_percentage || 0,
+                    avg_gaps_per_day: t.avg_gaps_per_day || 0
+                }));
+
+                setAlternatives(mappedAlternatives);
+
+                // Generate simple recommendations locally if not provided by backend
+                // (Or we could fetch them from a new endpoint)
+                const best = mappedAlternatives.reduce((prev, current) =>
+                    (prev.quality_score > current.quality_score) ? prev : current
+                );
+
+                setRecommendations([{
+                    type: 'best_overall',
+                    alternative: best.alternative_number,
+                    reason: 'Highest quality score based on configured constraints.',
+                    timetable_id: best.timetable_id
+                }]);
+
+                setSelectedId(best.timetable_id);
+                setLoading(false);
+
+            } catch (err: any) {
+                console.error(err);
+                setError("Failed to load generated timetables");
+                setLoading(false);
+            }
+            return;
+        }
+
+        // Legacy Flow (Generate on load)
         if (!batchId || !semester) {
             setError("Missing batch or semester information");
             setLoading(false);
@@ -95,7 +144,7 @@ export default function TimetableComparisonPage() {
             setRecommendations(result.comparison_data.recommendations);
 
             // Auto-select best alternative
-            const bestRec = result.comparison_data.recommendations.find(r => r.type === 'best_overall');
+            const bestRec = result.comparison_data.recommendations.find((r: any) => r.type === 'best_overall');
             if (bestRec) {
                 setSelectedId(bestRec.timetable_id);
             }
@@ -350,12 +399,12 @@ export default function TimetableComparisonPage() {
                                                         return <td
                                                             key={lectureNum}
                                                             className={`border p-2 text-center text-sm ${cell?.is_break
-                                                                    ? 'bg-yellow-50'
-                                                                    : cell?.is_lab
-                                                                        ? 'bg-blue-50'
-                                                                        : cell
-                                                                            ? 'bg-green-50'
-                                                                            : ''
+                                                                ? 'bg-yellow-50'
+                                                                : cell?.is_lab
+                                                                    ? 'bg-blue-50'
+                                                                    : cell
+                                                                        ? 'bg-green-50'
+                                                                        : ''
                                                                 }`}
                                                         >
                                                             {cell?.is_break ? (

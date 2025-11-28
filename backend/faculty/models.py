@@ -150,3 +150,25 @@ class FacultyWorkloadConstraints(models.Model):
         if self.leave_start_date and self.leave_end_date:
             return not (self.leave_start_date <= date <= self.leave_end_date)
         return True
+
+
+class RankWorkload(models.Model):
+    """
+    Workload limits based on Faculty Rank (NEP2020 guidelines)
+    """
+    rank = models.CharField(max_length=30, choices=Faculty.RANK_CHOICES, unique=True)
+    min_workload = models.IntegerField(default=12, help_text="Minimum hours per week")
+    max_workload = models.IntegerField(default=18, help_text="Maximum hours per week")
+    target_workload = models.IntegerField(default=16, help_text="Target/Ideal hours per week")
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'rank_workloads'
+        verbose_name = 'Rank Workload'
+        verbose_name_plural = 'Rank Workloads'
+        ordering = ['rank']
+    
+    def __str__(self):
+        return f"{self.rank}: {self.target_workload}h/week"

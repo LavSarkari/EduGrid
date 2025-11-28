@@ -293,3 +293,29 @@ class FacultyWorkloadConstraintsViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(constraints)
         status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(serializer.data, status=status_code)
+
+
+class RankWorkloadViewSet(viewsets.ModelViewSet):
+    """ViewSet for Rank Workload Settings (Admin only)"""
+    from .models import RankWorkload
+    from .serializers import RankWorkloadSerializer
+    
+    queryset = RankWorkload.objects.all()
+    serializer_class = RankWorkloadSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def get_queryset(self):
+        # Only admin can see/edit these settings
+        if self.request.user.role in ['super_admin', 'university_admin', 'admin']:
+            return self.queryset
+        return self.queryset.none()
+    
+    def create(self, request, *args, **kwargs):
+        if request.user.role not in ['super_admin', 'university_admin', 'admin']:
+            return Response({'detail': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
+        return super().create(request, *args, **kwargs)
+        
+    def update(self, request, *args, **kwargs):
+        if request.user.role not in ['super_admin', 'university_admin', 'admin']:
+            return Response({'detail': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)

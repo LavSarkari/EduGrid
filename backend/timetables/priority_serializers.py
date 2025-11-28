@@ -77,6 +77,17 @@ class GenerationConstraintReportSerializer(serializers.ModelSerializer):
         return obj.passed_threshold()
 
 
+
+
+
+class AdHocSpecialClassSerializer(serializers.Serializer):
+    """Serializer for ad-hoc special classes in generation request"""
+    teacher_name = serializers.CharField(max_length=100)
+    subject_name = serializers.CharField(max_length=100)
+    day = serializers.ChoiceField(choices=['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+    period = serializers.IntegerField(min_value=1, max_value=10)
+    
+    
 class PriorityQueueConfigSerializer(serializers.Serializer):
     """Serializer for generation configuration"""
     batch_ids = serializers.ListField(
@@ -96,6 +107,12 @@ class PriorityQueueConfigSerializer(serializers.Serializer):
         min_value=4,
         max_value=10,
         help_text='Number of lectures/periods per day'
+    )
+    special_classes = serializers.ListField(
+        child=AdHocSpecialClassSerializer(),
+        required=False,
+        default=list,
+        help_text='List of ad-hoc special classes'
     )
     
     def validate_working_days(self, value):

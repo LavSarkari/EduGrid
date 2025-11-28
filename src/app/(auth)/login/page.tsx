@@ -42,17 +42,17 @@ export default function LoginPage() {
 
       // Call backend API
       const response = await authAPI.login(email, password);
-      
+
       // Validate selected role matches user's actual role
       const userRole = response.user.role;
       const selectedRoleValue = selectedRole;
-      
+
       if (userRole !== selectedRoleValue) {
         setError(`You selected "${roleOptions.find(r => r.value === selectedRoleValue)?.label}" but your account is "${roleOptions.find(r => r.value === userRole)?.label || userRole}". Please select the correct role.`);
         setLoading(false);
         return;
       }
-      
+
       // Redirect based on role
       if (userRole === "university_admin") {
         router.push("/university-admin/dashboard");
@@ -75,7 +75,7 @@ export default function LoginPage() {
     }
   }
   return (
-    <div className="min-h-dvh flex items-center justify-center" style={{backgroundImage:"radial-gradient(circle at 20% 10%, #e6fffb 0, rgba(255,255,255,0) 40%), radial-gradient(circle at 80% 20%, #ecfeff 0, rgba(255,255,255,0) 35%)"}}>
+    <div className="min-h-dvh flex items-center justify-center" style={{ backgroundImage: "radial-gradient(circle at 20% 10%, #e6fffb 0, rgba(255,255,255,0) 40%), radial-gradient(circle at 80% 20%, #ecfeff 0, rgba(255,255,255,0) 35%)" }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
           <h1 className="text-3xl font-bold">EduGrid</h1>
@@ -115,8 +115,8 @@ export default function LoginPage() {
                   {error}
                 </div>
               )}
-              <button 
-                className="btn-primary w-full" 
+              <button
+                className="btn-primary w-full"
                 type="submit"
                 disabled={loading}
               >

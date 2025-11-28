@@ -25,6 +25,25 @@ export const removeToken = (): void => {
   }
 };
 
+// User data management
+export const getUserData = (): any | null => {
+  if (typeof window === 'undefined') return null;
+  const userData = localStorage.getItem('user_data');
+  return userData ? JSON.parse(userData) : null;
+};
+
+export const setUserData = (user: any): void => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('user_data', JSON.stringify(user));
+  }
+};
+
+export const removeUserData = (): void => {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('user_data');
+  }
+};
+
 // API request helper
 type ApiRequestOptions = RequestInit & {
   skipAuth?: boolean;
@@ -92,6 +111,7 @@ export const authAPI = {
       }
     );
     setToken(data.access_token);
+    setUserData(data.user); // Store user data for immediate use
     return data;
   },
 
@@ -113,6 +133,7 @@ export const authAPI = {
 
   logout: () => {
     removeToken();
+    removeUserData();
   },
 };
 
@@ -401,6 +422,33 @@ export const facultyAPI = {
   },
 };
 
+// Rank Workload API
+export const rankWorkloadAPI = {
+  getAll: async () => {
+    return apiRequest<any[]>('/rank-workload/');
+  },
+
+  create: async (data: any) => {
+    return apiRequest<any>('/rank-workload/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  update: async (id: number, data: any) => {
+    return apiRequest<any>(`/rank-workload/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  delete: async (id: number) => {
+    return apiRequest<void>(`/rank-workload/${id}/`, {
+      method: 'DELETE',
+    });
+  },
+};
+
 // Rooms API
 export const roomsAPI = {
   getAll: async () => {
@@ -489,9 +537,12 @@ export const subjectsAPI = {
 
 // Timetables API
 export const timetablesAPI = {
-  getAll: async (batch_id?: number) => {
-    const params = batch_id ? `?batch_id=${batch_id}` : '';
-    return apiRequest<any[]>(`/timetables/${params}`);
+  getAll: async (params?: { batch_id?: number; status?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.batch_id) queryParams.append('batch_id', params.batch_id.toString());
+    if (params?.status) queryParams.append('status', params.status);
+    const query = queryParams.toString() ? `?${queryParams.toString()}` : '';
+    return apiRequest<any[]>(`/timetables/${query}`);
   },
 
   getById: async (id: number) => {
@@ -517,8 +568,25 @@ export const timetablesAPI = {
     semester: number;
     working_days: string[];
     lectures_per_day: number;
+    special_classes?: Array<{
+      teacher_name: string;
+      subject_name: string;
+      day: string;
+      period: number;
+    }>;
   }) => {
-    return apiRequest<any>('/timetables/priority-queue/generate/', {
+    return apiRequest<{
+      success: boolean;
+      message: string;
+      candidates?: Array<{
+        option: number;
+        score: number;
+        timetables: any[];
+        suggestions: string[];
+      }>;
+      timetables?: any[];
+      score?: number;
+    }>('/timetables/priority-queue/generate/', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -644,6 +712,12 @@ export const timetablesAPI = {
 
   delete: async (id: number) => {
     return apiRequest<void>(`/timetables/${id}/`, {
+      method: 'DELETE',
+    });
+  },
+
+  flushAll: async () => {
+    return apiRequest<{ message: string; deleted_count: number }>('/timetables/flush-all/', {
       method: 'DELETE',
     });
   },

@@ -1,5 +1,12 @@
 from rest_framework import serializers
-from .models import Faculty, FacultyAvailability, FacultyWorkloadConstraints
+from .models import Faculty, FacultyAvailability, FacultyWorkloadConstraints, RankWorkload
+
+
+class RankWorkloadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RankWorkload
+        fields = '__all__'
+        read_only_fields = ('id', 'created_at', 'updated_at')
 
 
 class FacultySerializer(serializers.ModelSerializer):

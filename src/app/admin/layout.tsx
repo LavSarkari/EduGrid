@@ -10,8 +10,8 @@ const nav = [
   { href: "/admin/create-timetable", label: "Generate Timetable", icon: CalendarClock },
   { href: "/admin/generated-timetable", label: "View Timetable", icon: Table },
   { href: "/admin/users", label: "Faculty & Batches", icon: Users },
+  { href: "/admin/workload-settings", label: "Workload Settings", icon: Settings },
   { href: "/admin/help", label: "Help", icon: HelpCircle },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

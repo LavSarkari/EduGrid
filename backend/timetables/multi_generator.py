@@ -23,19 +23,18 @@ class MultiTimetableGenerator:
     def generate_alternatives(self, num_alternatives=4):
         self.generated_timetables = []
         
-        # Define strategies for each alternative
-        # User requested "ye wali algo" (this algo) for all, so we use PriorityQueueGenerator for all
+        # Define strategies for each alternative (Single Algorithm, Different Biases)
         strategies = [
-            (PriorityQueueGenerator, "Priority Queue (Optimized)", False),
-            (PriorityQueueGenerator, "Priority Queue (Randomized 1)", True),
-            (PriorityQueueGenerator, "Priority Queue (Randomized 2)", True),
-            (PriorityQueueGenerator, "Priority Queue (Randomized 3)", True)
+            (PriorityQueueGenerator, "Balanced (Base)", False, 'BALANCED'),
+            (PriorityQueueGenerator, "Teacher Preferences", True, 'TEACHER_PREF'),
+            (PriorityQueueGenerator, "Room Efficiency", True, 'MIN_DISTANCE'),
+            (PriorityQueueGenerator, "Load Balanced", True, 'PEAK_BALANCING')
         ]
         
         # Limit to requested number
         strategies = strategies[:num_alternatives]
         
-        for i, (GenClass, strategy_name, randomize) in enumerate(strategies):
+        for i, (GenClass, strategy_name, randomize, opt_strategy) in enumerate(strategies):
             try:
                 print(f"\n🔄 Attempting to generate alternative {i+1} ({strategy_name})...")
                 
@@ -51,7 +50,8 @@ class MultiTimetableGenerator:
                 generator = GenClass(
                     config=gen_config,
                     owner=self.owner,
-                    randomize=randomize
+                    randomize=randomize,
+                    optimization_strategy=opt_strategy  # Pass strategy
                 )
                 
                 # Generate
