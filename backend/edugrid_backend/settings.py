@@ -88,7 +88,7 @@ WSGI_APPLICATION = 'edugrid_backend.wsgi.application'
 DATABASES = {
     'default': dj_database_url.config(
         default=os.getenv('DATABASE_URL', f'sqlite:///{BASE_DIR}/edugrid.db'),
-        conn_max_age=600,
+        conn_max_age=0, # Disable persistent connections for serverless (Vercel)
         conn_health_checks=True,
     )
 }
