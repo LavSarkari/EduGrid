@@ -37,11 +37,11 @@ export default function LoginPage() {
 
     try {
       const form = new FormData(e.currentTarget);
-      const email = String(form.get("email") || "");
+      const login_id = String(form.get("login_id") || "");
       const password = String(form.get("password") || "");
 
       // Call backend API
-      const response = await authAPI.login(email, password);
+      const response = await authAPI.login(login_id, password);
 
       // Validate selected role matches user's actual role
       const userRole = response.user.role;
@@ -64,10 +64,10 @@ export default function LoginPage() {
           router.push("/hod/dashboard");
         }
       } else if (userRole === "teacher") {
-        router.push(`/teacher/dashboard?user=${encodeURIComponent(email)}`);
+        router.push(`/teacher/dashboard?user=${encodeURIComponent(login_id)}`);
       } else {
         // Fallback to admin (legacy)
-        router.push(`/admin/dashboard?user=${encodeURIComponent(email)}`);
+        router.push(`/admin/dashboard?user=${encodeURIComponent(login_id)}`);
       }
     } catch (err: any) {
       setError(err.message || "Login failed. Please check your credentials.");
@@ -103,8 +103,8 @@ export default function LoginPage() {
               </div>
 
               <div className="input-group text-left">
-                <input id="email" name="email" type="email" required className="input" />
-                <label htmlFor="email" className="user-label">Username / Email</label>
+                <input id="login_id" name="login_id" type="text" required className="input" />
+                <label htmlFor="login_id" className="user-label">Username / Email</label>
               </div>
               <div className="input-group text-left">
                 <input id="password" name="password" type="password" required className="input" />

@@ -1,0 +1,31 @@
+Name,Email,Rank,ID,Primary Subject
+Faculty1 User,faculty1@example.com,Lecturer,FAC001,Computer Science
+Faculty2 User,faculty2@example.com,Lecturer,FAC002,Computer Science
+Faculty3 User,faculty3@example.com,Professor,FAC003,Electronics
+Faculty4 User,faculty4@example.com,Assistant Professor,FAC004,Data Science
+Faculty5 User,faculty5@example.com,Associate Professor,FAC005,Mathematics
+Faculty6 User,faculty6@example.com,Associate Professor,FAC006,Computer Science
+Faculty7 User,faculty7@example.com,Professor,FAC007,Electronics
+Faculty8 User,faculty8@example.com,Associate Professor,FAC008,Computer Science
+Faculty9 User,faculty9@example.com,Associate Professor,FAC009,Computer Science
+Faculty10 User,faculty10@example.com,Professor,FAC010,Physics
+Faculty11 User,faculty11@example.com,Associate Professor,FAC011,Mathematics
+Faculty12 User,faculty12@example.com,Professor,FAC012,Mathematics
+Faculty13 User,faculty13@example.com,Assistant Professor,FAC013,Data Science
+Faculty14 User,faculty14@example.com,Lecturer,FAC014,Mathematics
+Faculty15 User,faculty15@example.com,Assistant Professor,FAC015,Electronics
+Faculty16 User,faculty16@example.com,Lecturer,FAC016,Mathematics
+Faculty17 User,faculty17@example.com,Associate Professor,FAC017,Computer Science
+Faculty18 User,faculty18@example.com,Assistant Professor,FAC018,Computer Science
+Faculty19 User,faculty19@example.com,Associate Professor,FAC019,Mathematics
+Faculty20 User,faculty20@example.com,Professor,FAC020,Mathematics
+Faculty21 User,faculty21@example.com,Lecturer,FAC021,Mathematics
+Faculty22 User,faculty22@example.com,Assistant Professor,FAC022,Physics
+Faculty23 User,faculty23@example.com,Professor,FAC023,Electronics
+Faculty24 User,faculty24@example.com,Associate Professor,FAC024,Computer Science
+Faculty25 User,faculty25@example.com,Professor,FAC025,Data Science
+Faculty26 User,faculty26@example.com,Lecturer,FAC026,Data Science
+Faculty27 User,faculty27@example.com,Professor,FAC027,Electronics
+Faculty28 User,faculty28@example.com,Associate Professor,FAC028,Computer Science
+Faculty29 User,faculty29@example.com,Lecturer,FAC029,Electronics
+Faculty30 User,faculty30@example.com,Associate Professor,FAC030,Computer Science

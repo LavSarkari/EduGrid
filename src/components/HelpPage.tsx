@@ -3,6 +3,8 @@
 import { docsData } from "@/data/docs";
 import { ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 interface HelpPageProps {
   role: 'admin' | 'university_admin' | 'hod' | 'teacher';
@@ -52,13 +54,10 @@ export default function HelpPage({ role }: HelpPageProps) {
             </button>
 
             {openSections[section.id] && (
-              <div className="p-6 border-t border-gray-100 prose prose-blue max-w-none">
-                <div className="whitespace-pre-wrap text-gray-600 leading-relaxed">
-                  {/* Simple rendering for now, can be enhanced with Markdown component if needed */}
-                  {section.content.split('\n').map((line, i) => (
-                    <p key={i} className="mb-2">{line}</p>
-                  ))}
-                </div>
+              <div className="p-6 border-t border-gray-100 prose prose-blue max-w-none text-gray-600">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {section.content}
+                </ReactMarkdown>
               </div>
             )}
           </div>

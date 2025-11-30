@@ -49,6 +49,8 @@ export default function EditableCell({
     const [validating, setValidating] = useState(false);
     const [saving, setSaving] = useState(false);
 
+    const [error, setError] = useState<string | null>(null);
+
     // Load available teachers when editing starts
     useEffect(() => {
         if (isEditing) {
@@ -57,9 +59,13 @@ export default function EditableCell({
     }, [isEditing]);
 
     const loadAvailableTeachers = async () => {
-        if (!timetableId) return;
+        if (!timetableId) {
+            setError("Invalid Timetable ID");
+            return;
+        }
 
         setLoading(true);
+        setError(null);
         try {
             const data = await timetableEditAPI.getAvailableTeachers(
                 timetableId,
@@ -71,44 +77,52 @@ export default function EditableCell({
             const newOptions: DropdownOption[] = [];
 
             // Available teachers
-            data.available.forEach(t => {
-                if (t.can_teach_subjects && t.can_teach_subjects.length > 0) {
-                    t.can_teach_subjects.forEach(sub => {
+            if (data.available) {
+                data.available.forEach(t => {
+                    if (t.can_teach_subjects && t.can_teach_subjects.length > 0) {
+                        t.can_teach_subjects.forEach(sub => {
+                            newOptions.push({
+                                id: `${t.id}-${sub.id}`,
+                                value: `${t.id}-${sub.id}`,
+                                label: `${sub.name} (${t.name})`,
+                                group: 'Available'
+                            });
+                        });
+                    } else {
+                        // Fallback if no subjects known
                         newOptions.push({
-                            id: `${t.id}-${sub.id}`,
-                            value: `${t.id}-${sub.id}`,
-                            label: `${sub.name} (${t.name})`,
+                            id: `${t.id}-0`,
+                            value: `${t.id}-0`,
+                            label: `${t.name} (No Subject)`,
                             group: 'Available'
                         });
-                    });
-                } else {
-                    // Fallback if no subjects known (shouldn't happen usually)
-                    newOptions.push({
-                        id: `${t.id}-0`,
-                        value: `${t.id}-0`,
-                        label: `${t.name} (No Subject)`,
-                        group: 'Available'
-                    });
-                }
-            });
+                    }
+                });
+            }
 
             // Busy teachers
-            data.busy.forEach(t => {
-                newOptions.push({
-                    id: `${t.id}-busy`,
-                    value: `${t.id}-0`, // Dummy value
-                    label: `${t.name} - ${t.reason}`,
-                    disabled: true,
-                    group: 'Busy'
+            if (data.busy) {
+                data.busy.forEach(t => {
+                    newOptions.push({
+                        id: `${t.id}-busy`,
+                        value: `${t.id}-0`, // Dummy value
+                        label: `${t.name} - ${t.reason}`,
+                        disabled: true,
+                        group: 'Busy'
+                    });
                 });
-            });
+            }
 
             // Sort by Subject Name
             newOptions.sort((a, b) => a.label.localeCompare(b.label));
 
             setOptions(newOptions);
-        } catch (error) {
+            if (newOptions.length === 0) {
+                setError("No teachers found for this slot");
+            }
+        } catch (error: any) {
             console.error('Failed to load teachers:', error);
+            setError(error.message || "Failed to load teachers");
         } finally {
             setLoading(false);
         }
@@ -164,9 +178,20 @@ export default function EditableCell({
             setConflicts([]);
             setWarnings([]);
             setSelectedValue(null);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Save failed:', error);
-            alert('Failed to save changes');
+
+            // Handle 409 Conflict
+            if (error.response && error.response.status === 409 && error.response.data) {
+                const data = error.response.data;
+                if (data.conflicts) {
+                    setConflicts(data.conflicts);
+                    if (data.warnings) setWarnings(data.warnings);
+                    return; // Don't show generic alert
+                }
+            }
+
+            alert(error.message || 'Failed to save changes');
         } finally {
             setSaving(false);
         }
@@ -261,10 +286,10 @@ export default function EditableCell({
             <div className="flex gap-2 pt-2">
                 <button
                     onClick={handleSave}
-                    disabled={!selectedValue || conflicts.length > 0 || saving}
+                    disabled={!selectedValue || conflicts.length > 0 || saving || validating}
                     className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white text-xs py-1.5 px-3 rounded font-medium transition-colors"
                 >
-                    {saving ? 'Saving...' : 'Save'}
+                    {saving ? 'Saving...' : validating ? 'Validating...' : 'Save'}
                 </button>
                 <button
                     onClick={handleCancel}

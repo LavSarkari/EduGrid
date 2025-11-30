@@ -102,7 +102,6 @@ def submit_onboarding_data(request):
                 'capacity': room_info['capacity'],
                 'room_type': room_info.get('room_type', 'Lecture'),
                 'department': department if not room_info.get('is_shared', False) else None,
-                'is_shared': room_info.get('is_shared', False),
             }
         )
     
@@ -134,7 +133,7 @@ def submit_onboarding_data(request):
             faculty.email = email  # Ensure email is set
             faculty.save()
         else:
-            faculty, _ = Faculty.objects.update_or_create(
+            faculty, created = Faculty.objects.update_or_create(
                 faculty_id=faculty_info['faculty_id'],
                 department=department,
                 defaults={
@@ -144,16 +143,54 @@ def submit_onboarding_data(request):
                     'subject': faculty_info.get('primary_subject', ''),
                 }
             )
+            
+            # Create User account if it doesn't exist
+            if email:
+                user_created = False
+                user = User.objects.filter(email=email).first()
+                if not user:
+                    username = email.split('@')[0]
+                    # Ensure username uniqueness
+                    base_username = username
+                    counter = 1
+                    while User.objects.filter(username=username).exists():
+                        username = f"{base_username}{counter}"
+                        counter += 1
+                        
+                    # Split name into first and last name
+                    name_parts = faculty_info['name'].split(' ', 1)
+                    first_name = name_parts[0]
+                    last_name = name_parts[1] if len(name_parts) > 1 else ''
+
+                    user = User.objects.create_user(
+                        username=username,
+                        email=email,
+                        password='TeacherPassword123!',
+                        role='teacher',
+                        first_name=first_name,
+                        last_name=last_name
+                    )
+                    user_created = True
+                
+                # Link User to Faculty
+                if not faculty.user:
+                    faculty.user = user
+                    if user_created:
+                        faculty.plain_text_password = 'TeacherPassword123!'
+                    faculty.save()
 
         # Link subjects to faculty
         subjects_taught = faculty_info.get('subjects_taught', [])
         primary_subject_name = faculty_info.get('primary_subject', '')
         for subject_name in subjects_taught:
-            # Create subject - make it university-specific
+            # Create subject - make it university-specific and department-owned
             subject, _ = Subject.objects.get_or_create(
                 name=subject_name,
                 university=department.university,
-                defaults={'code': subject_name.upper().replace(' ', '_')[:50]}
+                defaults={
+                    'code': subject_name.upper().replace(' ', '_')[:50],
+                    'department': department
+                }
             )
             FacultySubject.objects.get_or_create(
                 faculty=faculty,
@@ -180,11 +217,14 @@ def submit_onboarding_data(request):
             if not subject_name:
                 continue
 
-            # Create subject - make it university-specific
+            # Create subject - make it university-specific and department-owned
             subject, _ = Subject.objects.get_or_create(
                 name=subject_name,
                 university=department.university,
-                defaults={'code': subject_name.upper().replace(' ', '_')[:50]}
+                defaults={
+                    'code': subject_name.upper().replace(' ', '_')[:50],
+                    'department': department
+                }
             )
             if department.course:
                 Curriculum.objects.update_or_create(

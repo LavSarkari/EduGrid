@@ -780,15 +780,26 @@ class PriorityQueueGenerator:
     
     def _find_teacher_for_subject(self, subject: Subject, day=None) -> Optional[Faculty]:
         """Find an available teacher who can teach this subject and fits workload constraints"""
-        faculty_subjects = FacultySubject.objects.filter(
+        # Check FacultySubject relations
+        faculty_subjects = list(FacultySubject.objects.filter(
             subject=subject,
             faculty__in=self.teachers
-        ).select_related('faculty')
+        ).select_related('faculty'))
+        
+        # Also check legacy 'subject' field on Faculty model (for imported data)
+        # This is a fallback if no explicit relation exists
+        potential_teachers = [t for t in self.teachers if t.subject and t.subject.lower() == subject.name.lower()]
+        
+        # Combine candidates (avoid duplicates)
+        candidates_set = {fs.faculty for fs in faculty_subjects}
+        for teacher in potential_teachers:
+            if teacher not in candidates_set:
+                candidates_set.add(teacher)
+                # Create a dummy wrapper to mimic structure if needed, or just append to candidates list below
         
         # Sort by current workload (Least Loaded First) to balance load
         candidates = []
-        for fs in faculty_subjects:
-            teacher = fs.faculty
+        for teacher in candidates_set:
             current_load = self.workload_tracker[teacher.id]
             max_load = self.MAX_WORKLOAD.get(teacher.rank, self.MAX_WORKLOAD['default'])
             

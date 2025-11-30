@@ -169,6 +169,84 @@ class FacultyViewSet(viewsets.ModelViewSet):
             )
         
         return super().destroy(request, *args, **kwargs)
+    
+    @action(detail=True, methods=['post'], url_path='reset-password')
+    def reset_password(self, request, pk=None):
+        """Reset faculty password (and create User if missing)"""
+        faculty = self.get_object()
+        
+        # Permission check
+        if request.user.role == 'hod':
+            try:
+                department = Department.objects.get(hod=request.user)
+                if faculty.department != department:
+                    return Response(
+                        {'detail': 'You can only manage faculty in your department.'},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
+            except Department.DoesNotExist:
+                return Response(
+                    {'detail': 'Department not found'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        elif request.user.role not in ['super_admin', 'university_admin']:
+            return Response(
+                {'detail': 'Permission denied'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        password = request.data.get('password', 'TeacherPassword123!')
+        
+        # Ensure User exists
+        if not faculty.user:
+            from accounts.models import User
+            email = faculty.email
+            if not email:
+                return Response(
+                    {'detail': 'Faculty must have an email to create a user account.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+                
+            # Check if user exists by email
+            user = User.objects.filter(email=email).first()
+            if not user:
+                username = email.split('@')[0]
+                base_username = username
+                counter = 1
+                while User.objects.filter(username=username).exists():
+                    username = f"{base_username}{counter}"
+                    counter += 1
+                
+                # Split name
+                name_parts = faculty.name.split(' ', 1)
+                first_name = name_parts[0]
+                last_name = name_parts[1] if len(name_parts) > 1 else ''
+                
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=password,
+                    role='teacher',
+                    first_name=first_name,
+                    last_name=last_name
+                )
+            
+            faculty.user = user
+            faculty.save()
+        
+        # Set password
+        faculty.user.set_password(password)
+        faculty.user.save()
+        
+        # Update plain text password for reference (optional, based on user request)
+        faculty.plain_text_password = password
+        faculty.save()
+        
+        return Response({
+            'detail': 'Password reset successfully',
+            'username': faculty.user.username,
+            'password': password
+        })
 
 
 class FacultyAvailabilityViewSet(viewsets.ModelViewSet):

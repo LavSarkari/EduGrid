@@ -9,6 +9,7 @@ import logging
 from . import views
 from . import views_export
 from . import teacher_views
+from .views_import import TimetableImportView
 from .urls_edit import edit_urlpatterns
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ urlpatterns = [
     path('export/<int:timetable_id>/', export_timetable_direct, name='export-single-timetable'),
     path('export/bulk/', views_export.export_bulk_timetables, name='export-bulk-timetables'),
     path('export/me/', views.export_my_schedule, name='export-my-schedule'),
+    path('import/', TimetableImportView.as_view(), name='import-timetable'),
     
     # Test routes
     path('test-export/<int:id>/', lambda request, id: HttpResponse(f"OK {id}")),

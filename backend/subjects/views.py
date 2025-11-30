@@ -14,7 +14,7 @@ class SubjectViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     
     def get_queryset(self):
-        """Allow filtering by search query and restrict HODs to their course subjects"""
+        """Allow filtering by search query and restrict HODs to their department subjects"""
         queryset = super().get_queryset()
         
         # Filter by search query
@@ -24,15 +24,24 @@ class SubjectViewSet(viewsets.ModelViewSet):
                 Q(name__icontains=search) | Q(code__icontains=search)
             )
             
-        # Restrict HODs to their course subjects
+        # Restrict HODs to their department subjects
         if self.request.user.role == 'hod':
             try:
                 department = Department.objects.get(hod=self.request.user)
+                
+                # STRICT ISOLATION LOGIC:
+                # 1. Subjects explicitly owned by my department
+                filters = Q(department=department)
+                
+                # 2. Shared subjects (department=None) that are in my curriculum
                 if department.course:
-                    queryset = queryset.filter(
+                    curriculum_filter = Q(department__isnull=True) & (
                         Q(curriculum_entries__course=department.course) |
                         Q(elective_options__elective_group__course=department.course)
-                    ).distinct()
+                    )
+                    filters |= curriculum_filter
+                
+                queryset = queryset.filter(filters).distinct()
             except Department.DoesNotExist:
                 queryset = queryset.none()
                 
@@ -45,20 +54,33 @@ class SubjectViewSet(viewsets.ModelViewSet):
         if not query:
             return Response([])
         
-        subjects = Subject.objects.filter(
+        # Use get_queryset to ensure filtering rules apply
+        subjects = self.get_queryset().filter(
             Q(name__icontains=query) | Q(code__icontains=query)
         ).order_by('name')[:20]  # Limit to 20 results
         
         return Response(SubjectSerializer(subjects, many=True).data)
     
-    def create(self, request):
+    def perform_create(self, serializer):
+        """Auto-assign department for HoDs"""
+        if self.request.user.role == 'hod':
+            try:
+                department = Department.objects.get(hod=self.request.user)
+                serializer.save(department=department, university=department.university)
+            except Department.DoesNotExist:
+                # Fallback (should not happen for valid HoD)
+                serializer.save()
+        else:
+            serializer.save()
+
+    def create(self, request, *args, **kwargs):
         """Create new subject (admin, HoD, or university admin)"""
         if request.user.role not in ['admin', 'hod', 'university_admin']:
             return Response(
                 {'detail': 'You do not have permission to perform this action.'},
                 status=status.HTTP_403_FORBIDDEN
             )
-        return super().create(request)
+        return super().create(request, *args, **kwargs)
     
     def update(self, request, *args, **kwargs):
         """Update subject (admin, HoD, or university admin)"""

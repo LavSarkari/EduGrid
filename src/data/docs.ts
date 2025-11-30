@@ -31,11 +31,27 @@ export const docsData: DocSection[] = [
         title: 'University Administrator Guide',
         role: 'university_admin',
         content: `Your role involves managing the university's academic structure.
-    
-    - **Manage HODs**: Create accounts for Heads of Departments.
-    - **Settings**: Update university profile.
-    
-    **Registration Note**: If you need to register a new University Admin, please contact the System Administrator at mail@lavsarkari.me.`
+
+**1. Managing Courses**
+- Navigate to **Courses Management** to add new courses (e.g., B.Tech, M.Sc).
+- You can **Edit** or **Delete** courses using the icons on the course cards.
+- **Note**: Deleting a course will also remove all associated departments.
+
+**2. Managing Departments**
+- Navigate to **Departments Management** to add departments (e.g., CSE, Mechanical).
+- **Crucial Step**: You must link each department to a specific Course.
+- You can **Edit** or **Delete** departments here.
+
+**3. Assigning HoDs**
+- Navigate to **HoD Management**.
+- Create an account for a Head of Department (HoD).
+- **Assignment**: After creating an HoD, you MUST assign them to a Department. This grants them access to manage that specific department's timetable.
+
+**4. Hierarchy Overview**
+- **University** -> **Course** -> **Department** -> **HoD**
+- Ensure this hierarchy is maintained for the system to function correctly.
+
+**Registration Note**: If you need to register a new University Admin, please contact the System Administrator at mail@lavsarkari.me.`
     },
     {
         id: 'hod',

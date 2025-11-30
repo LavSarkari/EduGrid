@@ -60,6 +60,11 @@ async function apiRequest<T>(
     ...((rest.headers as Record<string, string>) || {}),
   };
 
+  // If body is FormData, let the browser set the Content-Type (with boundary)
+  if (rest.body instanceof FormData) {
+    delete headers['Content-Type'];
+  }
+
   if (!skipAuth && token) {
     headers['Authorization'] = `Bearer ${token}`;
     console.log('API Request with token:', endpoint);
@@ -91,7 +96,17 @@ async function apiRequest<T>(
     throw new Error(errMsg);
   }
 
-  const data = await response.json();
+  // Handle 204 No Content
+  if (response.status === 204) {
+    return null as T;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return null as T;
+  }
+
+  const data = JSON.parse(text);
   // Handle paginated responses automatically
   if (data && typeof data === 'object' && 'results' in data && Array.isArray(data.results)) {
     return data.results as T;
@@ -101,13 +116,13 @@ async function apiRequest<T>(
 
 // Auth API
 export const authAPI = {
-  login: async (email: string, password: string) => {
+  login: async (login_id: string, password: string) => {
     const data = await apiRequest<{ access_token: string; token_type: string; user: any }>(
       '/auth/login/',
       {
         skipAuth: true,
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ login_id, password }),
       }
     );
     setToken(data.access_token);
@@ -260,6 +275,19 @@ export const coursesAPI = {
       body: JSON.stringify({ university: university_id, ...rest }),
     });
   },
+
+  update: async (id: number, course: { name?: string; code?: string; duration_years?: number; description?: string }) => {
+    return apiRequest<any>(`/courses/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(course),
+    });
+  },
+
+  delete: async (id: number) => {
+    return apiRequest<void>(`/courses/${id}/`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 // Departments API
@@ -270,9 +298,31 @@ export const departmentsAPI = {
   },
 
   create: async (department: { university_id: number; course_id?: number; name: string; code: string }) => {
+    const { university_id, course_id, ...rest } = department;
     return apiRequest<any>('/departments/', {
       method: 'POST',
-      body: JSON.stringify(department),
+      body: JSON.stringify({
+        university: university_id,
+        course: course_id,
+        ...rest
+      }),
+    });
+  },
+
+  update: async (id: number, department: { name?: string; code?: string; course_id?: number }) => {
+    const { course_id, ...rest } = department;
+    const body: any = { ...rest };
+    if (course_id !== undefined) body.course = course_id;
+
+    return apiRequest<any>(`/departments/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
+  delete: async (id: number) => {
+    return apiRequest<void>(`/departments/${id}/`, {
+      method: 'DELETE',
     });
   },
 
@@ -377,6 +427,13 @@ export const facultyAPI = {
   delete: async (id: number) => {
     return apiRequest<void>(`/faculty/${id}/`, {
       method: 'DELETE',
+    });
+  },
+
+  resetPassword: async (id: number, password?: string) => {
+    return apiRequest<any>(`/faculty/${id}/reset-password/`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
     });
   },
 
@@ -690,20 +747,14 @@ export const timetablesAPI = {
     return apiRequest<{
       timetable_id: number;
       analytics: {
-        total_classes: number;
-        conflict_count: number;
-        quality_score: number;
-        faculty_workload_balance: number;
-        avg_faculty_hours: number;
-        min_faculty_hours: number;
-        max_faculty_hours: number;
-        faculty_utilization: Record<number, number>;
-        room_utilization: Record<number, number>;
-        room_utilization_percentage: number;
-        constraint_satisfaction_rate: number;
-        avg_gaps_per_day: number;
-        max_consecutive_classes: number;
-        days_utilized: number;
+        faculty_workload: Array<{ name: string; classes: number }>;
+        room_utilization: Array<{ name: string; classes: number }>;
+        subject_distribution: Array<{ name: string; value: number }>;
+        overall_stats: {
+          total_classes: number;
+          total_periods: number;
+          batch: string;
+        };
       };
     }>(`/timetables/${id}/analytics/`);
   },
@@ -742,12 +793,13 @@ export const timetablesAPI = {
     });
   },
 
-  exportSingle: async (id: number, format: 'pdf' | 'xlsx' = 'pdf') => {
-    const endpoint = `/timetables/export/${id}/?format=${format}`;
-    // We don't know the filename yet, backend sends it in Content-Disposition
-    // But for now we can guess or let the browser handle it if we could use window.open
-    // Since we need auth headers, we use the download helper
-    return downloadFile(endpoint);
+  exportSingle: (id: number, format: 'pdf' | 'xlsx', options?: { show_room?: boolean }) => {
+    const params = new URLSearchParams();
+    params.append('format', format);
+    if (options?.show_room !== undefined) {
+      params.append('show_room', options.show_room.toString());
+    }
+    window.open(`${API_BASE}/timetables/export/${id}/?${params.toString()}`, '_blank');
   },
 
   exportBulk: async (filters?: { batch_id?: number; semester?: number }) => {
@@ -760,6 +812,47 @@ export const timetablesAPI = {
 
   exportMySchedule: async () => {
     return downloadFile('/timetables/export/me/');
+  },
+
+  importTimetable: {
+    preview: (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('action', 'preview');
+      return apiRequest<{
+        data: any[];
+        report: {
+          unknown_faculty: string[];
+          unknown_subjects: string[];
+          unknown_rooms: string[];
+          valid_count: number;
+          errors: string[];
+          suggested_enrichment?: {
+            faculty: any[];
+            subjects: any[];
+            rooms: any[];
+          };
+        };
+      }>('/timetables/import/', {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    confirm: (data: any[], mappings: any, enriched_data: any) => {
+      return apiRequest<{ created: number; errors: string[] }>('/timetables/import/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'confirm',
+          data,
+          mappings,
+          enriched_data
+        }),
+      });
+    },
+    downloadTemplate: async () => {
+      await downloadFile('/timetables/import/');
+    }
   },
 };
 

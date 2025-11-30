@@ -6,7 +6,9 @@ import { timetablesAPI, batchesAPI } from "@/lib/api";
 import { timetableEditAPI } from "@/lib/api-edit";
 import Controls from "./Controls";
 import EditableCell from "./EditableCell";
-import { Download, FileText, FileSpreadsheet, Trash2, Edit, Check, File, AlertTriangle } from "lucide-react";
+import { Download, FileText, FileSpreadsheet, Trash2, Edit, Check, File, AlertTriangle, Eye, EyeOff, BarChart2, Upload, X } from "lucide-react";
+import AnalyticsDashboard from "./AnalyticsDashboard";
+
 
 export default function HoDGeneratedTimetablePage() {
   const searchParams = useSearchParams();
@@ -21,6 +23,9 @@ export default function HoDGeneratedTimetablePage() {
   const [approving, setApproving] = useState<number | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [editingCell, setEditingCell] = useState<{ day: string; period: number; cellId: number } | null>(null);
+  const [showRoom, setShowRoom] = useState(true);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+
 
   useEffect(() => {
     loadData();
@@ -28,13 +33,11 @@ export default function HoDGeneratedTimetablePage() {
 
   useEffect(() => {
     if (timetableId) {
-      // Try to find in approved or drafts
       const found = timetables.find((t) => t.id === parseInt(timetableId)) ||
         draftTimetables.find((t) => t.id === parseInt(timetableId));
       if (found) {
         loadTimetableDetails(found.id);
       } else {
-        // If not in list (maybe because lists loaded after), try fetching details directly
         loadTimetableDetails(parseInt(timetableId));
       }
     }
@@ -77,7 +80,6 @@ export default function HoDGeneratedTimetablePage() {
   const loadTimetableDetails = async (id: number) => {
     try {
       const data = await timetablesAPI.getById(id);
-      // Handle nested response from backend { timetable: ..., cells: ... }
       if (data.timetable && data.cells) {
         setSelectedTimetable({
           ...data.timetable,
@@ -97,7 +99,7 @@ export default function HoDGeneratedTimetablePage() {
   };
 
   const handleDelete = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent card click
+    e.stopPropagation();
     if (!confirm('Are you sure you want to delete this timetable?')) return;
 
     try {
@@ -151,7 +153,7 @@ export default function HoDGeneratedTimetablePage() {
   const handleExport = async (format: 'pdf' | 'xlsx') => {
     if (!selectedTimetable) return;
     try {
-      await timetablesAPI.exportSingle(selectedTimetable.id, format);
+      await timetablesAPI.exportSingle(selectedTimetable.id, format, { show_room: showRoom });
     } catch (err) {
       console.error('Export failed:', err);
       alert('Failed to export timetable');
@@ -267,6 +269,53 @@ export default function HoDGeneratedTimetablePage() {
 
   const timetableGrid = buildTimetableGrid();
 
+  // Helper to merge consecutive identical cells
+  const getRenderCells = (day: string) => {
+    const renderCells: { period: number; cellData: any; colSpan: number }[] = [];
+    let skipCount = 0;
+
+    periods.forEach((p, index) => {
+      if (skipCount > 0) {
+        skipCount--;
+        return;
+      }
+
+      const currentCell = timetableGrid[day]?.[p];
+      let colSpan = 1;
+
+      // Look ahead
+      for (let i = index + 1; i < periods.length; i++) {
+        const nextP = periods[i];
+        const nextCell = timetableGrid[day]?.[nextP];
+
+        const isIdentical = (() => {
+          if (!currentCell && !nextCell) return false; // Don't merge empty cells
+          if (!currentCell || !nextCell) return false;
+
+          if (currentCell.is_break !== nextCell.is_break) return false;
+          if (currentCell.is_break) return true; // Both are breaks -> merge
+
+          return (
+            currentCell.subject === nextCell.subject &&
+            currentCell.room === nextCell.room &&
+            currentCell.faculty === nextCell.faculty
+          );
+        })();
+
+        if (isIdentical) {
+          colSpan++;
+          skipCount++;
+        } else {
+          break;
+        }
+      }
+
+      renderCells.push({ period: p, cellData: currentCell, colSpan });
+    });
+
+    return renderCells;
+  };
+
   if (loading) {
     return <div className="p-6">Loading...</div>;
   }
@@ -320,6 +369,27 @@ export default function HoDGeneratedTimetablePage() {
             selectedBatch={filterBatch}
             onBatchChange={setFilterBatch}
           />
+          {selectedTimetable && (
+            <button
+              onClick={() => setShowRoom(!showRoom)}
+              className="px-3 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
+              title={showRoom ? "Hide Rooms" : "Show Rooms"}
+            >
+              {showRoom ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              <span>{showRoom ? "Hide Rooms" : "Show Rooms"}</span>
+            </button>
+          )}
+          {selectedTimetable && (
+            <button
+              onClick={() => setShowAnalytics(true)}
+              className="px-3 py-2 border border-purple-200 text-purple-700 rounded-lg hover:bg-purple-50 transition-colors text-sm font-medium flex items-center gap-2"
+              title="View Analytics"
+            >
+              <BarChart2 className="h-4 w-4" />
+              <span>Analytics</span>
+            </button>
+          )}
+
         </div>
       </div>
 
@@ -445,61 +515,73 @@ export default function HoDGeneratedTimetablePage() {
               </tr>
             </thead>
             <tbody>
-              {days.map((d) => (
-                <tr key={d}>
-                  <td className="p-2 border-b border-border font-medium">{d}</td>
-                  {periods.map((p) => {
-                    const cellData = timetableGrid[d]?.[p];
-                    const isCurrentlyEditing = editingCell?.day === d && editingCell?.period === p;
+              {days.map((d) => {
+                const renderCells = getRenderCells(d);
+                return (
+                  <tr key={d}>
+                    <td className="p-2 border-b border-border font-medium">{d}</td>
+                    {renderCells.map(({ period, cellData, colSpan }) => {
+                      const isCurrentlyEditing = editingCell?.day === d && editingCell?.period === period;
 
-                    return (
-                      <td
-                        key={`${d}-${p}`}
-                        className="p-3 border-b border-l border-border align-top"
-                      >
-                        {cellData ? (
-                          editMode && selectedTimetable?.id ? (
-                            <EditableCell
-                              timetableId={selectedTimetable.id}
-                              cellId={cellData.cellId}
-                              day={d}
-                              period={p}
-                              cell={cellData}
-                              isEditing={isCurrentlyEditing}
-                              onEdit={() => handleCellEdit(cellData.cellId, d, p)}
-                              onSave={handleCellSave}
-                              onCancel={handleCellCancel}
-                            />
-                          ) : (
-                            cellData.is_break ? (
-                              <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
-                                <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
-                              </div>
+                      return (
+                        <td
+                          key={`${d}-${period}`}
+                          colSpan={colSpan}
+                          className={`p-3 border-b border-l border-border align-middle text-center ${colSpan > 1 ? 'bg-gray-50/50' : ''}`}
+                        >
+                          {cellData ? (
+                            editMode && selectedTimetable?.id ? (
+                              <EditableCell
+                                timetableId={selectedTimetable.id}
+                                cellId={cellData.cellId}
+                                day={d}
+                                period={period}
+                                cell={cellData}
+                                isEditing={isCurrentlyEditing}
+                                onEdit={() => handleCellEdit(cellData.cellId, d, period)}
+                                onSave={handleCellSave}
+                                onCancel={handleCellCancel}
+                              />
                             ) : (
-                              <>
-                                <div className="font-medium text-sm text-primary">
-                                  {cellData.subject}
+                              cellData.is_break ? (
+                                <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
+                                  <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
                                 </div>
-                                <div className="text-xs text-muted">
-                                  {cellData.room}
-                                </div>
-                                <div className="text-xs text-muted">
-                                  {cellData.faculty}
-                                </div>
-                              </>
+                              ) : (
+                                <>
+                                  <div className="font-medium text-sm text-primary">
+                                    {cellData.subject}
+                                  </div>
+                                  {showRoom && (
+                                    <div className="text-xs text-muted">
+                                      {cellData.room}
+                                    </div>
+                                  )}
+                                  <div className="text-xs text-muted">
+                                    {cellData.faculty}
+                                  </div>
+                                </>
+                              )
                             )
-                          )
-                        ) : (
-                          <div className="text-xs text-muted">—</div>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+                          ) : (
+                            <div className="text-xs text-muted">—</div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+      )}
+
+      {showAnalytics && selectedTimetable && (
+        <AnalyticsDashboard
+          timetableId={selectedTimetable.id}
+          onClose={() => setShowAnalytics(false)}
+        />
       )}
     </div>
   );

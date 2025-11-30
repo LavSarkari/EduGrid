@@ -95,7 +95,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
 class UserLoginSerializer(serializers.Serializer):
     """Serializer for user login"""
-    email = serializers.EmailField()
+    login_id = serializers.CharField()
     password = serializers.CharField(write_only=True)
 
 

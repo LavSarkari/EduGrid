@@ -40,16 +40,21 @@ def login(request):
     """Login user and return JWT tokens"""
     serializer = UserLoginSerializer(data=request.data)
     if serializer.is_valid():
-        email = serializer.validated_data['email']
+        login_id = serializer.validated_data['login_id']
         password = serializer.validated_data['password']
         
+        # Search by email OR username
         # There may be duplicate users with same email (legacy data). Prefer an active user,
         # otherwise pick the most recently created user.
-        users_qs = User.objects.filter(email=email).order_by('-is_active', '-created_at')
+        from django.db.models import Q
+        users_qs = User.objects.filter(
+            Q(email__iexact=login_id) | Q(username__iexact=login_id)
+        ).order_by('-is_active', '-created_at')
+        
         user = users_qs.first()
         if not user:
             return Response(
-                {'detail': 'Invalid email or password'},
+                {'detail': 'Invalid credentials'},
                 status=status.HTTP_401_UNAUTHORIZED
             )
         

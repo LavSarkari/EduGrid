@@ -238,38 +238,13 @@ def get_timetable_analytics(request, timetable_id):
         )
     
     # Calculate analytics
-    from .multi_generator import MultiTimetableGenerator
-    from conflicts.models import Conflict
+    from .services.analytics_service import AnalyticsService
     
-    conflicts = list(Conflict.objects.filter(timetable=timetable, is_resolved=False))
-    
-    # Create a minimal generator instance just for analytics
-    generator = MultiTimetableGenerator(
-        batch=timetable.batch,
-        semester=1,  # Dummy value
-        owner=request.user
-    )
-    
-    analytics = generator._calculate_analytics(timetable, 1, conflicts)
+    analytics_data = AnalyticsService.get_analytics(timetable_id)
     
     return Response({
         'timetable_id': timetable.id,
-        'analytics': {
-            'total_classes': analytics.total_classes,
-            'conflict_count': analytics.conflict_count,
-            'quality_score': analytics.quality_score,
-            'faculty_workload_balance': analytics.faculty_workload_balance,
-            'avg_faculty_hours': analytics.avg_faculty_hours,
-            'min_faculty_hours': analytics.min_faculty_hours,
-            'max_faculty_hours': analytics.max_faculty_hours,
-            'faculty_utilization': analytics.faculty_utilization,
-            'room_utilization': analytics.room_utilization,
-            'room_utilization_percentage': analytics.room_utilization_percentage,
-            'constraint_satisfaction_rate': analytics.constraint_satisfaction_rate,
-            'avg_gaps_per_day': analytics.avg_gaps_per_day,
-            'max_consecutive_classes': analytics.max_consecutive_classes,
-            'days_utilized': analytics.days_utilized,
-        }
+        'analytics': analytics_data
     }, status=status.HTTP_200_OK)
 
 

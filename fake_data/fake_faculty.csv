@@ -1,0 +1,31 @@
+Name,Email,Rank,ID,Primary Subject
+Faculty1 User,faculty1@example.com,Assistant Professor,FAC001,Mathematics
+Faculty2 User,faculty2@example.com,Assistant Professor,FAC002,Mathematics
+Faculty3 User,faculty3@example.com,Lecturer,FAC003,Computer Science
+Faculty4 User,faculty4@example.com,Lecturer,FAC004,Data Science
+Faculty5 User,faculty5@example.com,Lecturer,FAC005,Electronics
+Faculty6 User,faculty6@example.com,Lecturer,FAC006,Electronics
+Faculty7 User,faculty7@example.com,Lecturer,FAC007,Physics
+Faculty8 User,faculty8@example.com,Lecturer,FAC008,Mathematics
+Faculty9 User,faculty9@example.com,Assistant Professor,FAC009,Mathematics
+Faculty10 User,faculty10@example.com,Associate Professor,FAC010,Data Science
+Faculty11 User,faculty11@example.com,Lecturer,FAC011,Data Science
+Faculty12 User,faculty12@example.com,Associate Professor,FAC012,Data Science
+Faculty13 User,faculty13@example.com,Assistant Professor,FAC013,Physics
+Faculty14 User,faculty14@example.com,Associate Professor,FAC014,Mathematics
+Faculty15 User,faculty15@example.com,Assistant Professor,FAC015,Electronics
+Faculty16 User,faculty16@example.com,Assistant Professor,FAC016,Computer Science
+Faculty17 User,faculty17@example.com,Lecturer,FAC017,Data Science
+Faculty18 User,faculty18@example.com,Associate Professor,FAC018,Mathematics
+Faculty19 User,faculty19@example.com,Assistant Professor,FAC019,Electronics
+Faculty20 User,faculty20@example.com,Assistant Professor,FAC020,Computer Science
+Faculty21 User,faculty21@example.com,Associate Professor,FAC021,Physics
+Faculty22 User,faculty22@example.com,Associate Professor,FAC022,Electronics
+Faculty23 User,faculty23@example.com,Lecturer,FAC023,Electronics
+Faculty24 User,faculty24@example.com,Lecturer,FAC024,Computer Science
+Faculty25 User,faculty25@example.com,Professor,FAC025,Electronics
+Faculty26 User,faculty26@example.com,Assistant Professor,FAC026,Physics
+Faculty27 User,faculty27@example.com,Lecturer,FAC027,Computer Science
+Faculty28 User,faculty28@example.com,Associate Professor,FAC028,Computer Science
+Faculty29 User,faculty29@example.com,Lecturer,FAC029,Mathematics
+Faculty30 User,faculty30@example.com,Assistant Professor,FAC030,Physics

@@ -12,6 +12,7 @@ const nav = [
   { href: "/university-admin/dashboard", label: "Dashboard", icon: Home },
   { href: "/university-admin/hods", label: "Manage HoDs", icon: Users },
   { href: "/university-admin/courses", label: "Courses", icon: GraduationCap },
+  { href: "/university-admin/departments", label: "Departments", icon: GraduationCap },
   { href: "/university-admin/settings", label: "Settings", icon: Settings },
   { href: "/university-admin/help", label: "Help", icon: HelpCircle },
 ];

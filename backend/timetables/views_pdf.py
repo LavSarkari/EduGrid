@@ -35,12 +35,13 @@ def export_timetable_pdf(request, timetable_id):
         return Response({'error': str(e)}, status=500)
 
     export_format = request.GET.get('format', 'pdf').lower()
+    show_room = request.GET.get('show_room', 'true').lower() == 'true'
     
     if export_format not in ['pdf', 'xlsx']:
         return Response({'error': 'Invalid format. Use pdf or xlsx'}, status=400)
 
     try:
-        file_content = TimetableExportService.get_export_file(timetable, export_format)
+        file_content = TimetableExportService.get_export_file(timetable, export_format, show_room=show_room)
         
         content_type = 'application/pdf' if export_format == 'pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         filename = f"timetable_{timetable.batch.code}_{timetable.semester}.{export_format}"

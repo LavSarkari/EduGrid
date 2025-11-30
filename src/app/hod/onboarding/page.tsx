@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { onboardingAPI } from "@/lib/api";
+import { onboardingAPI, getUserData, setUserData } from "@/lib/api";
 import { useAuth } from "@/lib/hooks/useAuth";
 import SubjectAutocomplete from "@/components/SubjectAutocomplete";
 import DataImport from "@/components/DataImport";
@@ -98,6 +98,13 @@ export default function HoDOnboardingPage() {
       };
 
       await onboardingAPI.submitOnboarding(cleanedData);
+
+      // Update local user data to prevent redirect loop
+      const currentUser = getUserData();
+      if (currentUser) {
+        setUserData({ ...currentUser, onboarding_completed: true });
+      }
+
       // Force a full-page navigation so the app reloads current user state
       // (use a hard navigation to ensure the backend-updated `onboarding_completed`
       // flag is reflected by `useAuth` in layout). This prevents an immediate
@@ -356,11 +363,11 @@ export default function HoDOnboardingPage() {
                   type="batches"
                   onDataImported={(imported) => {
                     const newBatches = imported.map((b: any) => ({
-                      code: b.code,
-                      program: b.program || departmentInfo?.course_name || '',
-                      year: parseInt(b.year) || 1,
-                      section: b.section,
-                      student_count: parseInt(b.student_count) || 0
+                      code: b.code || b.Code || '',
+                      program: b.program || b.Program || departmentInfo?.course_name || '',
+                      year: parseInt(b.year || b.Year) || 1,
+                      section: b.section || b.Section || '',
+                      student_count: parseInt(b.student_count || b.Count || b['Student Count']) || 0
                     }));
                     setData(prev => ({
                       ...prev,
@@ -530,10 +537,10 @@ export default function HoDOnboardingPage() {
                   type="rooms"
                   onDataImported={(imported) => {
                     const newRooms = imported.map((r: any) => ({
-                      code: r.code,
-                      capacity: parseInt(r.capacity) || 40,
-                      room_type: r.room_type || 'Lecture',
-                      is_shared: r.is_shared === true || r.is_shared === 'true' || r.is_shared === 'Yes'
+                      code: r.code || r.Code || '',
+                      capacity: parseInt(r.capacity || r.Capacity) || 40,
+                      room_type: r.room_type || r.Type || r['Room Type'] || 'Lecture',
+                      is_shared: (r.is_shared || r.Shared || r['Is Shared']) === true || (r.is_shared || r.Shared || r['Is Shared']) === 'true' || (r.is_shared || r.Shared || r['Is Shared']) === 'Yes'
                     }));
                     setData(prev => ({
                       ...prev,
@@ -628,11 +635,11 @@ export default function HoDOnboardingPage() {
                   type="faculty"
                   onDataImported={(imported) => {
                     const newFaculty = imported.map((f: any) => ({
-                      faculty_id: f.faculty_id,
-                      name: f.name,
-                      email: f.email,
-                      rank: f.rank || 'assistant_professor',
-                      primary_subject: f.primary_subject || '',
+                      faculty_id: f.faculty_id || f.ID || f.id || '',
+                      name: f.name || f.Name || '',
+                      email: f.email || f.Email || '',
+                      rank: (f.rank || f.Rank || 'assistant_professor').toLowerCase().replace(' ', '_'),
+                      primary_subject: f.primary_subject || f['Primary Subject'] || f.Subject || '',
                       subjects_taught: []
                     }));
                     setData(prev => ({
@@ -650,7 +657,19 @@ export default function HoDOnboardingPage() {
 
                   <div className="space-y-3">
                     {data.faculty.map((faculty, index) => (
-                      <div key={index} className="card p-4 space-y-2">
+                      <div key={index} className="card p-4 space-y-2 relative group">
+                        <button
+                          className="absolute top-2 right-2 text-gray-400 hover:text-red-600 p-1"
+                          onClick={() => {
+                            setData(prev => ({
+                              ...prev,
+                              faculty: prev.faculty.filter((_, i) => i !== index)
+                            }));
+                          }}
+                          title="Remove Faculty"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 18 18" /></svg>
+                        </button>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <label className="text-xs text-muted">Faculty ID</label>
@@ -723,124 +742,174 @@ export default function HoDOnboardingPage() {
           {/* Step 5: Curriculum */}
           {step === 5 && (
             <div className="card-content space-y-4">
-              <h2 className="text-xl font-semibold">Step 5: Year-wise Curriculum</h2>
-              <p className="text-sm text-muted">
-                Add subjects for each year and semester. Type subject names to see suggestions.
-              </p>
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-semibold">Step 5: Year-wise Curriculum</h2>
+                <button
+                  onClick={() => setImportMode(importMode === 'curriculum' ? null : 'curriculum')}
+                  className="text-sm text-primary hover:underline"
+                >
+                  {importMode === 'curriculum' ? "Back to Manual Entry" : "Import from CSV"}
+                </button>
+              </div>
 
-              <button className="btn-secondary" onClick={addCurriculumYear}>
-                + Add Year/Semester
-              </button>
+              {importMode === 'curriculum' ? (
+                <DataImport
+                  type="curriculum"
+                  onDataImported={(imported) => {
+                    // Group by Year and Semester
+                    const grouped = new Map<string, any>();
 
-              <div className="space-y-3">
-                {data.curriculum.map((curr, index) => (
-                  <div key={index} className="card p-4 space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-xs text-muted">Year</label>
-                        <input
-                          type="number"
-                          min="1"
-                          className="input w-full"
-                          value={curr.year}
-                          onChange={(e) => updateCurriculum(index, 'year', parseInt(e.target.value) || 1)}
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted">Semester</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="2"
-                          className="input w-full"
-                          value={curr.semester}
-                          onChange={(e) => updateCurriculum(index, 'semester', parseInt(e.target.value) || 1)}
-                        />
-                      </div>
+                    imported.forEach((row: any) => {
+                      const year = parseInt(row.year || row.Year) || 1;
+                      const semester = parseInt(row.semester || row.Semester) || 1;
+                      const key = `${year}-${semester}`;
 
-                    </div>
-                    <div>
-                      <label className="text-xs text-muted">Subjects</label>
-                      <div className="space-y-2">
-                        {curr.subjects.length === 0 ? (
-                          <button
-                            type="button"
-                            className="btn-secondary text-sm w-full"
-                            onClick={() => {
-                              updateCurriculum(index, 'subjects', [{ name: '', credits: 3 }]);
-                            }}
-                          >
-                            + Add Subject
-                          </button>
-                        ) : (
-                          <>
-                            {curr.subjects.map((subject: any, subIndex: number) => (
-                              <div key={subIndex} className="flex gap-2 items-center">
-                                <SubjectAutocomplete
-                                  value={subject?.name || ''}
-                                  onChange={(newValue) => {
-                                    const newSubjects = [...curr.subjects];
-                                    newSubjects[subIndex] = { ...(newSubjects[subIndex] || { credits: 3 }), name: newValue };
-                                    // Don't filter while user is typing - only update the array
-                                    updateCurriculum(index, 'subjects', newSubjects);
-                                  }}
-                                  placeholder="Type to search subjects..."
-                                  className="flex-1"
-                                />
-                                <input
-                                  type="number"
-                                  min="0"
-                                  className="input w-24"
-                                  value={subject?.credits ?? 3}
-                                  onChange={(e) => {
-                                    const newSubjects = [...curr.subjects];
-                                    const credits = parseInt(e.target.value) || 0;
-                                    newSubjects[subIndex] = { ...(newSubjects[subIndex] || { name: '' }), credits };
-                                    updateCurriculum(index, 'subjects', newSubjects);
-                                  }}
-                                />
+                      if (!grouped.has(key)) {
+                        grouped.set(key, {
+                          year,
+                          semester,
+                          subjects: [],
+                          is_core: true
+                        });
+                      }
+
+                      const entry = grouped.get(key);
+                      if (row.subject_name || row['Subject Name'] || row.Subject || row.Name) {
+                        entry.subjects.push({
+                          name: row.subject_name || row['Subject Name'] || row.Subject || row.Name,
+                          credits: parseInt(row.credits || row.Credits) || 3
+                        });
+                      }
+                    });
+
+                    setData(prev => ({
+                      ...prev,
+                      curriculum: [...prev.curriculum, ...Array.from(grouped.values())]
+                    }));
+                    setImportMode(null);
+                  }}
+                />
+              ) : (
+                <>
+                  <p className="text-sm text-muted">
+                    Add subjects for each year and semester. Type subject names to see suggestions.
+                  </p>
+
+                  <button className="btn-secondary" onClick={addCurriculumYear}>
+                    + Add Year/Semester
+                  </button>
+
+                  <div className="space-y-3">
+                    {data.curriculum.map((curr, index) => (
+                      <div key={index} className="card p-4 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-xs text-muted">Year</label>
+                            <input
+                              type="number"
+                              min="1"
+                              className="input w-full"
+                              value={curr.year}
+                              onChange={(e) => updateCurriculum(index, 'year', parseInt(e.target.value) || 1)}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted">Semester</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="2"
+                              className="input w-full"
+                              value={curr.semester}
+                              onChange={(e) => updateCurriculum(index, 'semester', parseInt(e.target.value) || 1)}
+                            />
+                          </div>
+
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted">Subjects</label>
+                          <div className="space-y-2">
+                            {curr.subjects.length === 0 ? (
+                              <button
+                                type="button"
+                                className="btn-secondary text-sm w-full"
+                                onClick={() => {
+                                  updateCurriculum(index, 'subjects', [{ name: '', credits: 3 }]);
+                                }}
+                              >
+                                + Add Subject
+                              </button>
+                            ) : (
+                              <>
+                                {curr.subjects.map((subject: any, subIndex: number) => (
+                                  <div key={subIndex} className="flex gap-2 items-center">
+                                    <SubjectAutocomplete
+                                      value={subject?.name || ''}
+                                      onChange={(newValue) => {
+                                        const newSubjects = [...curr.subjects];
+                                        newSubjects[subIndex] = { ...(newSubjects[subIndex] || { credits: 3 }), name: newValue };
+                                        // Don't filter while user is typing - only update the array
+                                        updateCurriculum(index, 'subjects', newSubjects);
+                                      }}
+                                      placeholder="Type to search subjects..."
+                                      className="flex-1"
+                                    />
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      className="input w-24"
+                                      value={subject?.credits ?? 3}
+                                      onChange={(e) => {
+                                        const newSubjects = [...curr.subjects];
+                                        const credits = parseInt(e.target.value) || 0;
+                                        newSubjects[subIndex] = { ...(newSubjects[subIndex] || { name: '' }), credits };
+                                        updateCurriculum(index, 'subjects', newSubjects);
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="btn-secondary text-sm px-3"
+                                      onClick={() => {
+                                        const newSubjects = curr.subjects.filter((_, i) => i !== subIndex);
+                                        updateCurriculum(index, 'subjects', newSubjects);
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
+                                ))}
                                 <button
                                   type="button"
-                                  className="btn-secondary text-sm px-3"
+                                  className="btn-secondary text-sm w-full"
                                   onClick={() => {
-                                    const newSubjects = curr.subjects.filter((_, i) => i !== subIndex);
+                                    const newSubjects = [...curr.subjects, { name: '', credits: 3 }];
                                     updateCurriculum(index, 'subjects', newSubjects);
                                   }}
                                 >
-                                  Remove
+                                  + Add Subject
                                 </button>
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              className="btn-secondary text-sm w-full"
-                              onClick={() => {
-                                const newSubjects = [...curr.subjects, { name: '', credits: 3 }];
-                                updateCurriculum(index, 'subjects', newSubjects);
-                              }}
-                            >
-                              + Add Subject
-                            </button>
-                          </>
-                        )}
+                              </>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
 
-              <div className="flex gap-2">
-                <button className="btn-secondary" onClick={() => setStep(4)}>
-                  Previous
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={handleSubmit}
-                  disabled={loading}
-                >
-                  {loading ? "Submitting..." : "Complete Onboarding"}
-                </button>
-              </div>
+                  <div className="flex gap-2">
+                    <button className="btn-secondary" onClick={() => setStep(4)}>
+                      Previous
+                    </button>
+                    <button
+                      className="btn-primary"
+                      onClick={handleSubmit}
+                      disabled={loading}
+                    >
+                      {loading ? "Submitting..." : "Complete Onboarding"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -848,4 +917,3 @@ export default function HoDOnboardingPage() {
     </div>
   );
 }
-

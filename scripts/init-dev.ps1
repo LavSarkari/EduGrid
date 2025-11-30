@@ -14,7 +14,8 @@ What it does:
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = Split-Path -Parent $scriptPath
 Write-Host "Initializing EduGrid dev environment in: $root"
 Set-Location $root
 

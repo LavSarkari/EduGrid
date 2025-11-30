@@ -92,7 +92,7 @@ class TimetableExportService:
         }
 
     @staticmethod
-    def generate_pdf(data):
+    def generate_pdf(data, show_room=True):
         """Render PDF from JSON schema"""
         buffer = BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=landscape(A4),
@@ -142,7 +142,9 @@ class TimetableExportService:
                     if cell['is_break']:
                         text = "RECESS"
                     else:
-                        text = f"{cell['subject']}\n{cell['faculty']}\n{cell['room']}"
+                        text = f"{cell['subject']}\n{cell['faculty']}"
+                        if show_room:
+                            text += f"\n{cell['room']}"
                 else:
                     text = "-"
                 row.append(text)
@@ -172,7 +174,10 @@ class TimetableExportService:
             ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
         ]
         
-        # Add text colors based on content
+        # Add text colors based on content AND merge consecutive identical cells
+        # We need to iterate column by column to find vertical merges
+        
+        # 1. Text Colors
         for row_idx in range(1, len(table_data)):
             for col_idx in range(1, len(table_data[0])):
                 cell_text = table_data[row_idx][col_idx]
@@ -184,6 +189,34 @@ class TimetableExportService:
                 elif cell_text != "-" and ('Lab' in cell_text or 'LAB' in cell_text):
                     # Lab classes - Green text
                     style_commands.append(('TEXTCOLOR', (col_idx, row_idx), (col_idx, row_idx), colors.HexColor('#059669')))
+
+        # 2. Vertical Merging (SPAN)
+        # Iterate over each column (days)
+        for col_idx in range(1, len(table_data[0])):
+            start_row = 1
+            while start_row < len(table_data):
+                current_text = table_data[start_row][col_idx]
+                
+                # If empty or placeholder, don't merge (unless you want to merge empty blocks too)
+                if current_text == "-":
+                    start_row += 1
+                    continue
+
+                # Look ahead for identical cells
+                end_row = start_row
+                while end_row + 1 < len(table_data):
+                    next_text = table_data[end_row + 1][col_idx]
+                    if next_text == current_text:
+                        end_row += 1
+                    else:
+                        break
+                
+                # If we found a sequence > 1, merge it
+                if end_row > start_row:
+                    style_commands.append(('SPAN', (col_idx, start_row), (col_idx, end_row)))
+                
+                # Move to the next block
+                start_row = end_row + 1
         
         table.setStyle(TableStyle(style_commands))
         elements.append(table)
@@ -197,7 +230,7 @@ class TimetableExportService:
         return buffer.getvalue()
 
     @staticmethod
-    def generate_xlsx(data):
+    def generate_xlsx(data, show_room=True):
         """Render Excel from JSON schema"""
         wb = Workbook()
         ws = wb.active
@@ -246,7 +279,9 @@ class TimetableExportService:
                     if cell_data['is_break']:
                         cell.value = "RECESS"
                     else:
-                        cell.value = f"{cell_data['subject']}\n{cell_data['faculty']}\n{cell_data['room']}"
+                        cell.value = f"{cell_data['subject']}\n{cell_data['faculty']}"
+                        if show_room:
+                            cell.value += f"\n{cell_data['room']}"
                 else:
                     cell.value = "-"
                 
@@ -263,15 +298,15 @@ class TimetableExportService:
         return buffer.getvalue()
 
     @classmethod
-    def get_export_file(cls, timetable, format):
+    def get_export_file(cls, timetable, format, show_room=True):
         """Get cached export file or generate new one"""
         # Cache disabled - always generate fresh
         data = cls.generate_json_schema(timetable)
         
         if format == 'pdf':
-            content = cls.generate_pdf(data)
+            content = cls.generate_pdf(data, show_room=show_room)
         elif format == 'xlsx':
-            content = cls.generate_xlsx(data)
+            content = cls.generate_xlsx(data, show_room=show_room)
         else:
             raise ValueError(f"Unsupported format: {format}")
             

@@ -83,10 +83,31 @@ export default function HoDEditDataPage() {
     }
   };
 
+  const handleResetPassword = async (id: number, name: string) => {
+    const newPassword = prompt(`Enter new password for ${name} (leave empty for default 'TeacherPassword123!'):`);
+    if (newPassword === null) return; // Cancelled
+
+    try {
+      const result = await facultyAPI.resetPassword(id, newPassword || undefined);
+      alert(`Password reset successfully!\nUsername: ${result.username}\nPassword: ${result.password}`);
+    } catch (err: any) {
+      alert(err.message || "Failed to reset password");
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       if (activeTab === "faculty") {
+        // Validation: Check if subject exists
+        if (formData.subject) {
+          const subjectExists = subjects.some(s => s.name.toLowerCase() === formData.subject.trim().toLowerCase());
+          if (!subjectExists) {
+            alert(`The subject "${formData.subject}" does not exist in the database.\n\nPlease go to the 'Subjects' tab and add it first.`);
+            return;
+          }
+        }
+
         if (editingItem) {
           await facultyAPI.update(editingItem.id, formData);
         } else {
@@ -371,8 +392,8 @@ export default function HoDEditDataPage() {
             key={tab}
             onClick={() => setActiveTab(tab)}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors capitalize ${activeTab === tab
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-black"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted hover:text-black"
               }`}
           >
             {tab}
@@ -411,7 +432,7 @@ export default function HoDEditDataPage() {
                             <td className="py-2 pr-4">
                               {f.subjects && f.subjects.length > 0
                                 ? f.subjects.map((s: any) => s.code).join(', ')
-                                : "—"}
+                                : (f.subject || "—")}
                             </td>
                             <td className="py-2 pr-4">{f.rank || "lecturer"}</td>
                             <td className="py-2 pr-4">
@@ -427,6 +448,12 @@ export default function HoDEditDataPage() {
                                   onClick={() => handleDelete(f.id, "faculty")}
                                 >
                                   Delete
+                                </button>
+                                <button
+                                  className="text-sm text-blue-600 hover:underline"
+                                  onClick={() => handleResetPassword(f.id, f.name)}
+                                >
+                                  Reset Pass
                                 </button>
                               </div>
                             </td>

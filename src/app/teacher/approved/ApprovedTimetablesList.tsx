@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { timetablesAPI } from "@/lib/api";
 import { ChevronRight, ChevronDown, Calendar, Clock, MapPin, User, BookOpen, Loader2, Download } from "lucide-react";
 
@@ -217,7 +217,7 @@ export default function ApprovedTimetablesList() {
 
                                         {/* Data Rows */}
                                         {days.map(day => (
-                                            <>
+                                            <Fragment key={day}>
                                                 <div key={`${day}-header`} className="bg-white p-3 border-b border-r border-gray-200 font-medium text-gray-900 text-sm flex items-center justify-center">
                                                     {day}
                                                 </div>
@@ -252,7 +252,7 @@ export default function ApprovedTimetablesList() {
                                                         </div>
                                                     );
                                                 })}
-                                            </>
+                                            </Fragment>
                                         ))}
                                     </div>
                                 </div>

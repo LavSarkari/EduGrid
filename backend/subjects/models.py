@@ -6,6 +6,7 @@ class Subject(models.Model):
     name = models.CharField(max_length=200, db_index=True)
     code = models.CharField(max_length=50, null=True, blank=True, db_index=True)
     university = models.ForeignKey('universities.University', on_delete=models.CASCADE, null=True, blank=True, related_name='subjects', db_index=True, help_text="Null = global subject available to all universities")
+    department = models.ForeignKey('universities.Department', on_delete=models.CASCADE, null=True, blank=True, related_name='subjects', db_index=True, help_text="Department that owns this subject")
     
     # Workload & Scheduling Fields
     credits = models.IntegerField(default=3, help_text="Credit value of the subject")
