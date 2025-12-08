@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'timetables',
     'conflicts',
     'imports',
+    'students',
 ]
 
 MIDDLEWARE = [

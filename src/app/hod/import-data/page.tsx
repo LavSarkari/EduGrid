@@ -6,7 +6,7 @@ import SmartImport from "@/components/SmartImport";
 import { Upload, Users, BookOpen, GraduationCap, Building2, FileSpreadsheet, Info } from "lucide-react";
 
 export default function HoDImportDataPage() {
-    const [activeType, setActiveType] = useState<"faculty" | "batches" | "rooms" | "subjects" | "master" | null>(null);
+    const [activeType, setActiveType] = useState<"faculty" | "batches" | "rooms" | "subjects" | "faculty_subjects" | "master" | null>(null);
 
     const importOptions = [
         { id: "master", label: "Master Data Import", icon: FileSpreadsheet, description: "Import all data (Faculty, Subjects, Rooms, Batches) in one Excel file." },
@@ -14,6 +14,7 @@ export default function HoDImportDataPage() {
         { id: "batches", label: "Batches", icon: GraduationCap, description: "Import student batches and sections" },
         { id: "rooms", label: "Rooms", icon: Building2, description: "Import classrooms and labs" },
         { id: "subjects", label: "Subjects", icon: BookOpen, description: "Import course subjects and curriculum" },
+        { id: "faculty_subjects", label: "Faculty Subjects", icon: Users, description: "Map faculty to multiple subjects" },
     ];
 
     return (
@@ -156,6 +157,19 @@ function ImportGuidelines({ type }: { type: string }) {
                         <li><strong>code:</strong> Subject code (e.g., CS101).</li>
                         <li><strong>credits:</strong> Number of credits.</li>
                         <li><strong>type:</strong> Lecture or Lab.</li>
+                    </ul>
+                </div>
+            )
+        },
+        faculty_subjects: {
+            title: "Faculty-Subject Mapping Guidelines",
+            content: (
+                <div className="space-y-3 text-sm">
+                    <p>Link faculty members to the subjects they teach. Columns:</p>
+                    <ul className="list-disc pl-4 space-y-1 text-muted-foreground">
+                        <li><strong>faculty_email:</strong> Faculty's official email.</li>
+                        <li><strong>subject_name:</strong> Exact name of the subject.</li>
+                        <li><strong>is_primary:</strong> True/False (Optional).</li>
                     </ul>
                 </div>
             )

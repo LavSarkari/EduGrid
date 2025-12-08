@@ -9,6 +9,7 @@ class TimetableCellSerializer(serializers.ModelSerializer):
     subject_name = serializers.SerializerMethodField()
     room_code = serializers.SerializerMethodField()
     faculty_name = serializers.SerializerMethodField()
+    basket_id = serializers.SerializerMethodField()
     lecture_number = serializers.IntegerField(source='period', read_only=True)
     
     def get_subject_name(self, obj):
@@ -29,6 +30,11 @@ class TimetableCellSerializer(serializers.ModelSerializer):
         if obj.faculty_name:
             return obj.faculty_name
         return obj.faculty.name if obj.faculty else None
+
+    def get_basket_id(self, obj):
+        if obj.basket_id is not None:
+            return obj.basket_id
+        return obj.subject.basket_id if obj.subject and obj.subject.is_elective else None
     
     class Meta:
         model = TimetableCell

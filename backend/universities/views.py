@@ -39,6 +39,64 @@ class UniversityViewSet(viewsets.ModelViewSet):
             )
         return super().update(request, *args, **kwargs)
     
+    @action(detail=False, methods=['post'])
+    def register(self, request):
+        """
+        Unified registration for University and its Admin.
+        Restricted to Super Admin only.
+        """
+        if request.user.role != 'super_admin':
+            return Response(
+                {'detail': 'You do not have permission to perform this action.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+            
+        from .serializers import UniversityRegistrationSerializer
+        
+        serializer = UniversityRegistrationSerializer(data=request.data)
+        if serializer.is_valid():
+            data = serializer.validated_data
+            
+            try:
+                from django.db import transaction
+                with transaction.atomic():
+                    # 1. Create Admin User
+                    user = User.objects.create_user(
+                        username=data['admin_email'], # Use email as username
+                        email=data['admin_email'],
+                        password=data['admin_password'],
+                        first_name=data.get('admin_first_name', ''),
+                        last_name=data.get('admin_last_name', ''),
+                        role='university_admin'
+                    )
+                    
+                    # 2. Create University
+                    university = University.objects.create(
+                        name=data['name'],
+                        code=data['code'],
+                        address=data.get('address', ''),
+                        contact_email=data.get('contact_email', ''),
+                        contact_phone=data.get('contact_phone', ''),
+                        admin=user # Link admin immediately
+                    )
+                    
+                    # 3. Link User to University
+                    user.university = university
+                    user.save()
+                    
+                    return Response({
+                        'detail': 'University and Admin registered successfully.',
+                        'university_id': university.id,
+                        'admin_email': user.email
+                    }, status=status.HTTP_201_CREATED)
+            except Exception as e:
+                return Response(
+                    {'detail': str(e)},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
     @action(detail=True, methods=['post'])
     def assign_admin(self, request, pk=None):
         """Assign university admin (super admin only)"""

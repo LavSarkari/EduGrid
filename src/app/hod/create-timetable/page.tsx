@@ -130,12 +130,7 @@ export default function HoDCreateTimetablePage() {
         }
     };
 
-    // Get max semester based on selected batch year
-    const getMaxSemester = () => {
-        if (!selectedBatch) return 2;
-        const batch = batches.find(b => b.id === selectedBatch);
-        return batch ? batch.year * 2 : 2;
-    };
+
 
     return (
         <div className="space-y-6 max-w-4xl mx-auto pb-20">
@@ -152,8 +147,19 @@ export default function HoDCreateTimetablePage() {
                                 className="w-full p-2.5 bg-white border border-gray-300 rounded-lg text-gray-900 text-sm focus:ring-primary focus:border-primary"
                                 value={selectedBatch || ""}
                                 onChange={(e) => {
-                                    setSelectedBatch(parseInt(e.target.value) || null);
-                                    setSemester(1); // Reset semester when batch changes
+                                    const batchId = parseInt(e.target.value) || null;
+                                    setSelectedBatch(batchId);
+
+                                    if (batchId) {
+                                        const batch = batches.find(b => b.id === batchId);
+                                        if (batch) {
+                                            // Set default semester to the first semester of the year
+                                            // Year 1 -> 1, Year 2 -> 3, etc.
+                                            setSemester((batch.year * 2) - 1);
+                                        }
+                                    } else {
+                                        setSemester(1);
+                                    }
                                 }}
                             >
                                 <option value="">Select a batch</option>
@@ -168,18 +174,34 @@ export default function HoDCreateTimetablePage() {
                         <div>
                             <label className="text-sm font-medium mb-2 block text-gray-700">Semester</label>
                             <div className="flex gap-2 flex-wrap">
-                                {Array.from({ length: getMaxSemester() }, (_, i) => i + 1).map((sem) => (
-                                    <button
-                                        key={sem}
-                                        onClick={() => setSemester(sem)}
-                                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${semester === sem
-                                            ? 'bg-primary text-white border-primary'
-                                            : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200'
-                                            }`}
-                                    >
-                                        Semester {sem}
-                                    </button>
-                                ))}
+                                {(() => {
+                                    const batch = batches.find(b => b.id === selectedBatch);
+                                    if (!batch) return (
+                                        <div className="text-sm text-gray-500 italic">Select a batch to see semesters</div>
+                                    );
+
+                                    // Calculate valid semesters for the year
+                                    // Year 1: 1, 2
+                                    // Year 2: 3, 4
+                                    // Year 3: 5, 6
+                                    // Year 4: 7, 8
+                                    const startSem = (batch.year * 2) - 1;
+                                    const endSem = batch.year * 2;
+                                    const validSemesters = [startSem, endSem];
+
+                                    return validSemesters.map((sem) => (
+                                        <button
+                                            key={sem}
+                                            onClick={() => setSemester(sem)}
+                                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${semester === sem
+                                                ? 'bg-primary text-white border-primary'
+                                                : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200'
+                                                }`}
+                                        >
+                                            Semester {sem}
+                                        </button>
+                                    ));
+                                })()}
                             </div>
                             <p className="text-xs text-muted mt-2">
                                 {selectedBatch && batches.find(b => b.id === selectedBatch)

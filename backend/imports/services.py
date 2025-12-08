@@ -29,9 +29,9 @@ class ImportService:
         """
         templates = {
             'faculty': {
-                'headers': ['name', 'email', 'faculty_id', 'rank', 'primary_subject'],
+                'headers': ['name', 'email', 'faculty_id', 'rank'],
                 'sample': [
-                    {'name': 'John Doe', 'email': 'john@example.com', 'faculty_id': 'FAC001', 'rank': 'Professor', 'primary_subject': 'Computer Science'}
+                    {'name': 'John Doe', 'email': 'john@example.com', 'faculty_id': 'FAC001', 'rank': 'Professor'}
                 ]
             },
             'rooms': {
@@ -47,9 +47,21 @@ class ImportService:
                 ]
             },
             'subjects': {
-                'headers': ['name', 'code', 'credits', 'lectures_per_week', 'is_lab', 'lab_duration'],
+                'headers': ['name', 'code', 'credits', 'lectures_per_week', 'is_lab', 'lab_duration', 'semester', 'year'],
                 'sample': [
-                    {'name': 'Intro to CS', 'code': 'CS101', 'credits': 4, 'lectures_per_week': 3, 'is_lab': False, 'lab_duration': 0}
+                    {'name': 'Intro to CS', 'code': 'CS101', 'credits': 4, 'lectures_per_week': 3, 'is_lab': False, 'lab_duration': 0, 'semester': 1, 'year': 1}
+                ]
+            },
+            'faculty_subjects': {
+                'headers': ['faculty_email', 'subject_name', 'is_primary'],
+                'sample': [
+                    {'faculty_email': 'john@example.com', 'subject_name': 'Intro to CS', 'is_primary': False}
+                ]
+            },
+            'student_electives': {
+                'headers': ['student_id', 'Basket 1', 'Basket 2'],
+                'sample': [
+                    {'student_id': 'STU001', 'Basket 1': 'Deep Learning', 'Basket 2': 'Cloud Computing'}
                 ]
             }
         }

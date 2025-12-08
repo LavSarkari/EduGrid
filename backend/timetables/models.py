@@ -90,6 +90,7 @@ class TimetableCell(models.Model):
     # Metadata
     is_lab = models.BooleanField(default=False)
     is_elective = models.BooleanField(default=False)
+    basket_id = models.IntegerField(null=True, blank=True, help_text='ID of the elective basket if applicable')
     notes = models.TextField(blank=True)
     
     # NEW: Priority Queue fields
@@ -119,7 +120,7 @@ class TimetableCell(models.Model):
         db_table = 'timetable_cells'
         verbose_name = 'Timetable Cell'
         verbose_name_plural = 'Timetable Cells'
-        unique_together = [['timetable', 'day', 'period']]
+        # unique_together = [['timetable', 'day', 'period']]  # REMOVED for Parallel/Elective Support
         ordering = ['day', 'period']
         indexes = [
             models.Index(fields=['day', 'period']),

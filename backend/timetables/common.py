@@ -81,14 +81,17 @@ class TimetableGrid:
     def assign(self, day: str, lecture_num: int, assignment: dict):
         """Assign a class to a cell"""
         key = (day, lecture_num)
-        if self.is_occupied(day, lecture_num):
-            raise CellAlreadyOccupiedError(
-                f"{self.entity_type} {self.entity_id}: {day} L{lecture_num} already occupied"
-            )
-        self.grid[key] = assignment
+        if self.grid.get(key) is None:
+            self.grid[key] = []
+            
+        # Parallel Scheduling Update: Allow filling unless specific constraint blocks it
+        # For now, we trust the generator's logic on knowing when to allow parallel
+        # But we could add checks here if we wanted to prevent mixed types
+        
+        self.grid[key].append(assignment)
     
-    def get_assignment(self, day: str, lecture_num: int) -> Optional[dict]:
-        """Get assignment for a cell"""
+    def get_assignment(self, day: str, lecture_num: int) -> Optional[List[dict]]:
+        """Get assignment for a cell (Returns list of assignments)"""
         return self.grid.get((day, lecture_num))
 
     def unassign(self, day: str, lecture_num: int):

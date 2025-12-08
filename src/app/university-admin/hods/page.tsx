@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { hodManagementAPI, coursesAPI, departmentsAPI } from "@/lib/api";
 import { useAuth } from "@/lib/hooks/useAuth";
-import CourseAutocomplete from "@/components/CourseAutocomplete";
 
 export default function HoDManagementPage() {
   const { user } = useAuth();
@@ -20,7 +19,7 @@ export default function HoDManagementPage() {
     password2: "",
     first_name: "",
     last_name: "",
-    course_id: "",
+    department_id: "",
   });
   const [assignDept, setAssignDept] = useState<Record<number, string>>({});
 
@@ -90,9 +89,9 @@ export default function HoDManagementPage() {
         last_name: formData.last_name,
       };
 
-      // Only include course_id if it's provided and not empty
-      if (formData.course_id && formData.course_id !== "" && formData.course_id !== "null") {
-        payload.course_id = parseInt(formData.course_id);
+      // Only include department_id if it's provided and not empty
+      if (formData.department_id && formData.department_id !== "" && formData.department_id !== "null") {
+        payload.department_id = parseInt(formData.department_id);
       }
 
       const resp = await hodManagementAPI.create(payload);
@@ -137,7 +136,7 @@ export default function HoDManagementPage() {
         first_name: formData.first_name,
         last_name: formData.last_name,
         // Explicitly pass undefined to clear course/department assignment
-        course_id: formData.course_id ? parseInt(formData.course_id) : undefined,
+        department_id: formData.department_id ? parseInt(formData.department_id) : undefined,
       });
       setEditingHod(null);
       resetForm();
@@ -182,7 +181,7 @@ export default function HoDManagementPage() {
       password2: "",
       first_name: "",
       last_name: "",
-      course_id: "",
+      department_id: "",
     });
   };
 
@@ -195,7 +194,7 @@ export default function HoDManagementPage() {
       password2: "",
       first_name: hod.first_name || "",
       last_name: hod.last_name || "",
-      course_id: hod.course_id?.toString() || "",
+      department_id: hod.department_id?.toString() || "",
     });
   };
 
@@ -388,12 +387,20 @@ export default function HoDManagementPage() {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Course (Optional)</label>
-                <CourseAutocomplete
-                  value={formData.course_id || null}
-                  onChange={(courseId) => setFormData({ ...formData, course_id: courseId ? courseId.toString() : "" })}
-                  placeholder="Type to search courses..."
-                />
+                <label className="text-sm font-medium">Department (Optional)</label>
+                <select
+                  className="input w-full mt-1"
+                  value={formData.department_id}
+                  onChange={(e) => setFormData({ ...formData, department_id: e.target.value })}
+                >
+                  <option value="">Select department...</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name} ({dept.code})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">Assigning a department will make this user its HOD</p>
               </div>
               <div className="flex gap-3 pt-4">
                 <button

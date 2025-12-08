@@ -246,6 +246,14 @@ export const universitiesAPI = {
       body: JSON.stringify({ admin_email }),
     });
   },
+
+  register: async (data: any) => {
+    return apiRequest<any>('/universities/register/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      skipAuth: true,
+    });
+  },
 };
 
 // Courses API
@@ -347,7 +355,7 @@ export const hodManagementAPI = {
     password2: string;
     first_name: string;
     last_name: string;
-    course_id?: number;
+    department_id?: number;
   }) => {
     return apiRequest<any>('/hods/create/', {
       method: 'POST',
@@ -359,7 +367,7 @@ export const hodManagementAPI = {
     email?: string;
     first_name?: string;
     last_name?: string;
-    course_id?: number;
+    department_id?: number;
     is_active?: boolean;
   }) => {
     return apiRequest<any>(`/hods/${hodId}/`, {
@@ -793,13 +801,13 @@ export const timetablesAPI = {
     });
   },
 
-  exportSingle: (id: number, format: 'pdf' | 'xlsx', options?: { show_room?: boolean }) => {
+  exportSingle: async (id: number, format: 'pdf' | 'xlsx', options?: { show_room?: boolean }) => {
     const params = new URLSearchParams();
     params.append('format', format);
     if (options?.show_room !== undefined) {
       params.append('show_room', options.show_room.toString());
     }
-    window.open(`${API_BASE}/timetables/export/${id}/?${params.toString()}`, '_blank');
+    return downloadFile(`/timetables/export/${id}/?${params.toString()}`);
   },
 
   exportBulk: async (filters?: { batch_id?: number; semester?: number }) => {

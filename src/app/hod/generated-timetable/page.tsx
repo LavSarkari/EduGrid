@@ -25,6 +25,7 @@ export default function HoDGeneratedTimetablePage() {
   const [editingCell, setEditingCell] = useState<{ day: string; period: number; cellId: number } | null>(null);
   const [showRoom, setShowRoom] = useState(true);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
 
 
   useEffect(() => {
@@ -78,6 +79,7 @@ export default function HoDGeneratedTimetablePage() {
   };
 
   const loadTimetableDetails = async (id: number) => {
+    setDetailsError(null);
     try {
       const data = await timetablesAPI.getById(id);
       if (data.timetable && data.cells) {
@@ -88,8 +90,10 @@ export default function HoDGeneratedTimetablePage() {
       } else {
         setSelectedTimetable(data);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load timetable details:", err);
+      setDetailsError(err.message || "Failed to load timetable details");
+      setSelectedTimetable(null);
     }
   };
 
@@ -235,31 +239,36 @@ export default function HoDGeneratedTimetablePage() {
   const buildTimetableGrid = () => {
     if (!selectedTimetable?.cells) return {};
 
-    const grid: Record<string, Record<number, any>> = {};
+    const grid: Record<string, Record<number, any[]>> = {};
     days.forEach((day) => {
       grid[day] = {};
       periods.forEach((period) => {
-        grid[day][period] = null;
+        grid[day][period] = [];
       });
     });
 
     selectedTimetable.cells.forEach((cell: any) => {
       if (grid[cell.day] && grid[cell.day][cell.period] !== undefined) {
         if (cell.is_break) {
-          grid[cell.day][cell.period] = {
-            cellId: cell.id,
-            is_break: true,
-            subject: "Recess",
-            room: "",
-            faculty: ""
-          };
+          // Only add break if empty (avoid duplicate breaks if system generates multiple)
+          if (grid[cell.day][cell.period].length === 0) {
+            grid[cell.day][cell.period].push({
+              cellId: cell.id,
+              is_break: true,
+              subject: "Recess",
+              room: "",
+              faculty: ""
+            });
+          }
         } else {
-          grid[cell.day][cell.period] = {
+          grid[cell.day][cell.period].push({
             cellId: cell.id,
             subject: cell.subject_name || cell.subject?.name || "N/A",
             room: cell.room_code || cell.room?.code || "N/A",
             faculty: cell.faculty_name || cell.faculty?.name || "N/A",
-          };
+            is_elective: cell.is_elective, // From API
+            basket_id: cell.basket_id      // From API
+          });
         }
       }
     });
@@ -271,7 +280,7 @@ export default function HoDGeneratedTimetablePage() {
 
   // Helper to merge consecutive identical cells
   const getRenderCells = (day: string) => {
-    const renderCells: { period: number; cellData: any; colSpan: number }[] = [];
+    const renderCells: { period: number; cells: any[]; colSpan: number }[] = [];
     let skipCount = 0;
 
     periods.forEach((p, index) => {
@@ -280,25 +289,34 @@ export default function HoDGeneratedTimetablePage() {
         return;
       }
 
-      const currentCell = timetableGrid[day]?.[p];
+      const currentCells = timetableGrid[day]?.[p] || [];
       let colSpan = 1;
 
-      // Look ahead
+      // Look ahead for merging (only if strictly identical and not empty)
+      // For multiple items, merging is complicated. Simplified: only merge single identical items or breaks.
       for (let i = index + 1; i < periods.length; i++) {
         const nextP = periods[i];
-        const nextCell = timetableGrid[day]?.[nextP];
+        const nextCells = timetableGrid[day]?.[nextP] || [];
 
         const isIdentical = (() => {
-          if (!currentCell && !nextCell) return false; // Don't merge empty cells
-          if (!currentCell || !nextCell) return false;
+          if (currentCells.length === 0 && nextCells.length === 0) return true; // Merge empty? No, usually separate.
+          if (currentCells.length !== nextCells.length) return false;
+          if (currentCells.length === 0) return false;
 
-          if (currentCell.is_break !== nextCell.is_break) return false;
-          if (currentCell.is_break) return true; // Both are breaks -> merge
+          // Check first item (simplistic merge for breaks/single classes)
+          const c1 = currentCells[0];
+          const n1 = nextCells[0];
+
+          if (c1.is_break !== n1.is_break) return false;
+          if (c1.is_break) return true; // Both are breaks -> merge
+
+          // If multiple items, don't merge (safe default)
+          if (currentCells.length > 1) return false;
 
           return (
-            currentCell.subject === nextCell.subject &&
-            currentCell.room === nextCell.room &&
-            currentCell.faculty === nextCell.faculty
+            c1.subject === n1.subject &&
+            c1.room === n1.room &&
+            c1.faculty === n1.faculty
           );
         })();
 
@@ -310,7 +328,7 @@ export default function HoDGeneratedTimetablePage() {
         }
       }
 
-      renderCells.push({ period: p, cellData: currentCell, colSpan });
+      renderCells.push({ period: p, cells: currentCells, colSpan });
     });
 
     return renderCells;
@@ -481,6 +499,16 @@ export default function HoDGeneratedTimetablePage() {
         )}
       </div>
 
+      {detailsError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded relative mt-8" role="alert">
+          <strong className="font-bold">Error! </strong>
+          <span className="block sm:inline">{detailsError}</span>
+          <button className="absolute top-0 bottom-0 right-0 px-4 py-3" onClick={() => setDetailsError(null)}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {selectedTimetable && (
         <div className="overflow-x-auto mt-8">
           <div className="mb-4 flex items-center justify-between">
@@ -520,49 +548,67 @@ export default function HoDGeneratedTimetablePage() {
                 return (
                   <tr key={d}>
                     <td className="p-2 border-b border-border font-medium">{d}</td>
-                    {renderCells.map(({ period, cellData, colSpan }) => {
-                      const isCurrentlyEditing = editingCell?.day === d && editingCell?.period === period;
-
+                    {renderCells.map(({ period, cells, colSpan }) => {
                       return (
                         <td
                           key={`${d}-${period}`}
                           colSpan={colSpan}
                           className={`p-3 border-b border-l border-border align-middle text-center ${colSpan > 1 ? 'bg-gray-50/50' : ''}`}
                         >
-                          {cellData ? (
-                            editMode && selectedTimetable?.id ? (
-                              <EditableCell
-                                timetableId={selectedTimetable.id}
-                                cellId={cellData.cellId}
-                                day={d}
-                                period={period}
-                                cell={cellData}
-                                isEditing={isCurrentlyEditing}
-                                onEdit={() => handleCellEdit(cellData.cellId, d, period)}
-                                onSave={handleCellSave}
-                                onCancel={handleCellCancel}
-                              />
-                            ) : (
-                              cellData.is_break ? (
-                                <div className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
-                                  <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="font-medium text-sm text-primary">
-                                    {cellData.subject}
-                                  </div>
-                                  {showRoom && (
-                                    <div className="text-xs text-muted">
-                                      {cellData.room}
+                          {cells && cells.length > 0 ? (
+                            <div className="flex flex-col gap-2">
+                              {cells.map((cellData) => {
+                                const isCurrentlyEditing = editingCell?.day === d &&
+                                  editingCell?.period === period &&
+                                  editingCell?.cellId === cellData.cellId;
+
+                                return editMode && selectedTimetable?.id ? (
+                                  <EditableCell
+                                    key={cellData.cellId}
+                                    timetableId={selectedTimetable.id}
+                                    cellId={cellData.cellId}
+                                    day={d}
+                                    period={period}
+                                    cell={cellData}
+                                    isEditing={isCurrentlyEditing}
+                                    onEdit={() => handleCellEdit(cellData.cellId, d, period)}
+                                    onSave={handleCellSave}
+                                    onCancel={handleCellCancel}
+                                  />
+                                ) : (
+                                  cellData.is_break ? (
+                                    <div key={cellData.cellId} className="h-full flex items-center justify-center bg-yellow-50/50 -m-3 p-3">
+                                      <span className="text-amber-600 font-medium text-xs uppercase tracking-wider">Recess</span>
                                     </div>
-                                  )}
-                                  <div className="text-xs text-muted">
-                                    {cellData.faculty}
-                                  </div>
-                                </>
-                              )
-                            )
+                                  ) : (
+                                    <div
+                                      key={cellData.cellId}
+                                      className={`relative p-2 rounded -m-1 ${cellData.is_elective
+                                          ? 'bg-indigo-50 border-l-4 border-indigo-400'
+                                          : ''
+                                        }`}
+                                    >
+                                      {cellData.is_elective && (
+                                        <span className="absolute top-0 right-0 text-[9px] bg-indigo-100 text-indigo-700 px-1 rounded-bl-sm font-semibold">
+                                          Basket {cellData.basket_id}
+                                        </span>
+                                      )}
+                                      <div className="font-medium text-sm text-primary">
+                                        {cellData.subject}
+                                      </div>
+                                      {showRoom && (
+                                        <div className="text-xs text-muted">
+                                          {cellData.room}
+                                        </div>
+                                      )}
+                                      <div className="text-xs text-muted">
+                                        {cellData.faculty}
+                                      </div>
+                                    </div>
+                                  )
+                                );
+                              })}
+                            </div>
                           ) : (
                             <div className="text-xs text-muted">—</div>
                           )}

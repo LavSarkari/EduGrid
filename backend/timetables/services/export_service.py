@@ -67,12 +67,19 @@ class TimetableExportService:
                 if cell.room:
                     room_code = getattr(cell.room, 'code', getattr(cell.room, 'name', str(cell.room)))
                 
-                grid[cell.day][cell.period] = {
+                cell_data = {
                     'subject': subject_name,
                     'faculty': faculty_name,
                     'room': room_code,
-                    'is_break': cell.is_break
+                    'is_break': cell.is_break,
+                    'is_elective': cell.is_elective,
+                    'basket_id': getattr(cell, 'basket_id', None)
                 }
+                
+                if grid[cell.day][cell.period] is None:
+                    grid[cell.day][cell.period] = []
+                    
+                grid[cell.day][cell.period].append(cell_data)
 
         return {
             'meta': {
@@ -122,7 +129,7 @@ class TimetableExportService:
         for p in periods:
             # Check if this period is RECESS across all days
             is_recess_row = all(
-                grid[day].get(p) and grid[day][p]['is_break']
+                grid[day].get(p) and all(c['is_break'] for c in grid[day][p])
                 for day in days
             )
             
@@ -137,14 +144,27 @@ class TimetableExportService:
             row = [row_label]
             
             for day in days:
-                cell = grid[day].get(p)
-                if cell:
-                    if cell['is_break']:
+                cell_list = grid[day].get(p)
+                if cell_list:
+                    # Check if all are breaks (rare, but handle consistency)
+                    if all(c['is_break'] for c in cell_list):
                         text = "RECESS"
                     else:
-                        text = f"{cell['subject']}\n{cell['faculty']}"
-                        if show_room:
-                            text += f"\n{cell['room']}"
+                        items = []
+                        for cell in cell_list:
+                            if cell['is_break']:
+                                items.append("RECESS")
+                            else:
+                                item_text = f"{cell['subject']}"
+                                if cell.get('is_elective'):
+                                    item_text += f" (Elec)"
+                                item_text += f"\n{cell['faculty']}"
+                                if show_room:
+                                    item_text += f"\n[{cell['room']}]"
+                                items.append(item_text)
+                        
+                        # Join multiple items with a divider
+                        text = "\n---\n".join(items)
                 else:
                     text = "-"
                 row.append(text)
@@ -272,16 +292,25 @@ class TimetableExportService:
             ws.cell(row=p_idx, column=1, value=f'P{p}').alignment = center_align
             
             for d_idx, day in enumerate(days, start=2):
-                cell_data = grid[day].get(p)
+                cell_list = grid[day].get(p)
                 cell = ws.cell(row=p_idx, column=d_idx)
                 
-                if cell_data:
-                    if cell_data['is_break']:
+                if cell_list:
+                    # Check for break
+                    if all(c['is_break'] for c in cell_list):
                         cell.value = "RECESS"
                     else:
-                        cell.value = f"{cell_data['subject']}\n{cell_data['faculty']}"
-                        if show_room:
-                            cell.value += f"\n{cell_data['room']}"
+                        items = []
+                        for c in cell_list:
+                            text = f"{c['subject']}"
+                            if c.get('is_elective'):
+                                text += " (Elec)"
+                            text += f"\n{c['faculty']}"
+                            if show_room:
+                                text += f"\n[{c['room']}]"
+                            items.append(text)
+                        
+                        cell.value = "\n-----------------\n".join(items)
                 else:
                     cell.value = "-"
                 

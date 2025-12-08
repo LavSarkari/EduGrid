@@ -11,6 +11,9 @@ from rooms.models import Room
 from batches.models import Batch
 from subjects.models import Subject
 from universities.models import Department
+from curriculum.models import Curriculum
+from students.services import process_student_elective_selection
+from django.core.exceptions import ValidationError
 
 class TemplateView(APIView):
     def get(self, request, import_type):
@@ -165,21 +168,120 @@ class ConfirmView(APIView):
                             errors.append(f"Row {i+1}: Name is required")
                             continue
                             
-                        if Subject.objects.filter(name__iexact=name, university=university).exists():
-                            continue
+                        # Create Subject
+                        subject, created = Subject.objects.get_or_create(
+                            name__iexact=name,
+                            university=university,
+                            defaults={
+                                'name': name,
+                                'code': item.get('code'),
+                                'credits': item.get('credits', 3),
+                                'lectures_per_week': item.get('lectures_per_week', 3),
+                                'is_lab': item.get('is_lab', False),
+                                'lab_duration': item.get('lab_duration', 0),
+                                'university': university,
+                                'department': department # Assign to department if HOD
+                            }
+                        )
+                        
+                        # Create Curriculum Entry if semester/year provided
+                        semester = item.get('semester')
+                        year = item.get('year')
+                        if semester and year and department and department.course:
+                            Curriculum.objects.get_or_create(
+                                course=department.course,
+                                year=year,
+                                semester=semester,
+                                subject=subject,
+                                defaults={
+                                    'is_core': True, # Default to core
+                                    'credits': subject.credits
+                                }
+                            )
 
-                        Subject.objects.create(
-                            name=name,
-                            code=item.get('code'),
-                            credits=item.get('credits', 3),
-                            lectures_per_week=item.get('lectures_per_week', 3),
-                            is_lab=item.get('is_lab', False),
-                            lab_duration=item.get('lab_duration', 0),
-                            university=university
+                        count += 1
+                    except Exception as e:
+                        errors.append(f"Row {i+1}: {str(e)}")
+
+            elif import_type == 'faculty_subjects':
+                for i, item in enumerate(data):
+                    try:
+                        email = item.get('faculty_email')
+                        subject_name = item.get('subject_name')
+                        
+                        if not email or not subject_name:
+                            errors.append(f"Row {i+1}: Email and Subject Name are required")
+                            continue
+                            
+                        faculty = Faculty.objects.filter(email=email).first()
+                        if not faculty:
+                            errors.append(f"Row {i+1}: Faculty with email {email} not found")
+                            continue
+                            
+                        # Try to find subject (case insensitive)
+                        subject = Subject.objects.filter(name__iexact=subject_name, university=university).first()
+                        if not subject:
+                            # Try global subjects
+                            subject = Subject.objects.filter(name__iexact=subject_name, university__isnull=True).first()
+                        
+                        if not subject:
+                            errors.append(f"Row {i+1}: Subject '{subject_name}' not found")
+                            continue
+                            
+                        # Create Mapping
+                        FacultySubject.objects.get_or_create(
+                            faculty=faculty,
+                            subject=subject,
+                            defaults={
+                                'is_primary': str(item.get('is_primary', 'False')).lower() == 'true'
+                            }
                         )
                         count += 1
                     except Exception as e:
                         errors.append(f"Row {i+1}: {str(e)}")
+
+            elif import_type == 'student_electives':
+                # Expected format: student_id, then columns for basket IDs
+                # Example: student_id, 101, 102
+                # Values in columns are Subject Names or IDs
+                
+                for i, item in enumerate(data):
+                    student_id = item.get('student_id')
+                    if not student_id:
+                        errors.append(f"Row {i+1}: student_id is required")
+                        continue
+                        
+                    # specific keys to ignore
+                    exclude_keys = ['student_id', 'name', 'email']
+                    
+                    for key, val in item.items():
+                        if key in exclude_keys: continue
+                        if not val: continue
+                        
+                        # Try to interpret key as Basket ID
+                        basket_id = None
+                        try:
+                            # Handle "Basket 1" -> 1
+                            clean_key = str(key).lower().replace('basket', '').replace('_', '').strip()
+                            basket_id = int(clean_key)
+                        except ValueError:
+                            # Skip non-basket columns
+                            continue
+                            
+                        # Value is Subject
+                        subject_identifier = val
+                        
+                        try:
+                            selection = process_student_elective_selection(
+                                student_id=str(student_id),
+                                subject_id=subject_identifier,
+                                basket_id=basket_id
+                            )
+                            count += 1
+                        except ValidationError as e:
+                            errors.append(f"Row {i+1} (Basket {basket_id}): {e.message}")
+                        except Exception as e:
+                            errors.append(f"Row {i+1} (Basket {basket_id}): {str(e)}")
             
             return Response({
                 "message": f"Successfully imported {count} items", 

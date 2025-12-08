@@ -16,6 +16,8 @@ interface CellData {
     room: string;
     faculty: string;
     is_break?: boolean;
+    is_elective?: boolean;
+    basket_id?: number;
 }
 
 interface EditableCellProps {
@@ -219,8 +221,16 @@ export default function EditableCell({
         return (
             <div
                 onClick={onEdit}
-                className="cursor-pointer hover:bg-blue-50 -m-3 p-3 rounded transition-colors group"
+                className={`cursor-pointer -m-3 p-3 rounded transition-colors group relative ${cell.is_elective
+                        ? 'bg-indigo-50 hover:bg-indigo-100 border-l-4 border-indigo-400'
+                        : 'hover:bg-blue-50'
+                    }`}
             >
+                {cell.is_elective && (
+                    <span className="absolute top-1 right-1 text-[10px] bg-indigo-200 text-indigo-800 px-1 rounded-sm font-bold">
+                        E-{cell.basket_id}
+                    </span>
+                )}
                 <div className="font-medium text-sm text-primary">{cell.subject}</div>
                 <div className="text-xs text-muted">{cell.room}</div>
                 <div className="text-xs text-muted">{cell.faculty}</div>

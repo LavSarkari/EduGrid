@@ -70,15 +70,20 @@ def create_hod(request):
     data['role'] = 'hod'
     data['university_id'] = request.user.university.id  # Use _id for serializer compatibility
     
-    # Validate course_id if provided
-    course_id = data.get('course_id')
-    if course_id and course_id != '' and course_id != 'null':
+    # Validate department_id if provided
+    department_id = data.get('department_id')
+    department = None
+    if department_id and department_id != '' and department_id != 'null':
         try:
-            course = Course.objects.get(id=int(course_id), university=request.user.university)
-            data['course_id'] = course.id  # Keep as _id for serializer compatibility
-        except (Course.DoesNotExist, ValueError, TypeError):
+            department = Department.objects.get(id=int(department_id), university=request.user.university)
+            # Also set the course_id if the department has a course, for User model consistency
+            if department.course:
+                data['course_id'] = department.course.id
+            else:
+                data['course_id'] = None
+        except (Department.DoesNotExist, ValueError, TypeError):
             return Response(
-                {'detail': 'Invalid course ID or course does not belong to your university'},
+                {'detail': 'Invalid department ID or department does not belong to your university'},
                 status=status.HTTP_400_BAD_REQUEST
             )
     else:
@@ -123,19 +128,12 @@ def create_hod(request):
     serializer = UserCreateSerializer(data=data)
     if serializer.is_valid():
         user = serializer.save()
-        # If a course was provided, try to assign the HoD to the department
-        # that is linked to that course (if any) within the same university.
-        try:
-            provided_course = user.course
-            if provided_course:
-                dept = Department.objects.filter(course=provided_course, university=request.user.university).first()
-                if dept:
-                    # Assign this user as the HoD for the department
-                    dept.hod = user
-                    dept.save()
-        except Exception:
-            # Log but don't fail creation if department assignment fails
-            logger.exception('Failed assigning HoD to department after create')
+        
+        # Assign user as HOD of the department if provided
+        if department:
+            department.hod = user
+            department.save()
+            
         resp = UserSerializer(user).data
         if generated_password:
             # Return the initial password so the admin can share it with the HoD
@@ -172,19 +170,24 @@ def update_hod(request, hod_id):
     # Ensure university cannot be changed
     data['university_id'] = request.user.university.id  # Use _id for backward compatibility
     
-    # Validate course_id if provided
-    if 'course_id' in data:
-        course_id = data.get('course_id')
-        if course_id:
+    # Validate department_id if provided
+    if 'department_id' in data:
+        department_id = data.get('department_id')
+        if department_id:
             try:
-                course = Course.objects.get(id=course_id, university=request.user.university)
-                data['course_id'] = course.id  # Keep as _id for serializer compatibility
-            except Course.DoesNotExist:
+                department = Department.objects.get(id=department_id, university=request.user.university)
+                # Update course_id for consistency if dept has course
+                if department.course:
+                    data['course_id'] = department.course.id
+                else:
+                    data['course_id'] = None
+            except Department.DoesNotExist:
                 return Response(
-                    {'detail': 'Invalid course ID or course does not belong to your university'},
+                    {'detail': 'Invalid department ID or department does not belong to your university'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
+            # If explicitly set to null/empty, clear course too
             data['course_id'] = None
     
     # Email validation for updates
@@ -206,22 +209,23 @@ def update_hod(request, hod_id):
     serializer = UserSerializer(hod, data=data, partial=request.method == 'PATCH')
     if serializer.is_valid():
         user = serializer.save()
-        # If course changed (or provided) try to update department assignment
-        try:
-            provided_course = user.course
-            if provided_course is None:
-                # Clear any department that currently references this HoD within the university
-                Department.objects.filter(hod=hod, university=request.user.university).update(hod=None)
-            else:
-                # Clear existing department that references this hod (if any) but only within this university
-                Department.objects.filter(hod=hod, university=request.user.university).exclude(course=provided_course).update(hod=None)
-                # Assign hod to department matching provided course (if any)
-                dept = Department.objects.filter(course=provided_course, university=request.user.university).first()
-                if dept:
-                    dept.hod = hod
-                    dept.save()
-        except Exception:
-            logger.exception('Failed updating department assignment for HoD')
+        
+        # If department_id was in payload, update department assignment
+        if 'department_id' in data:
+            department_id = data.get('department_id')
+            
+            # First, remove this user from any department they currently lead in this university
+            Department.objects.filter(hod=user, university=request.user.university).update(hod=None)
+            
+            if department_id:
+                # Assign to new department
+                try:
+                    new_dept = Department.objects.get(id=department_id, university=request.user.university)
+                    new_dept.hod = user
+                    new_dept.save()
+                except Department.DoesNotExist:
+                    pass # Should have been caught by validation above
+                    
         return Response(serializer.data)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

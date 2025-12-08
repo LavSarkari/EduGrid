@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { importAPI } from '@/lib/api';
 
 interface DataImportProps {
-    type: 'faculty' | 'batches' | 'rooms' | 'subjects' | 'curriculum';
+    type: 'faculty' | 'batches' | 'rooms' | 'subjects' | 'curriculum' | 'faculty_subjects';
     onSuccess?: () => void;
     onDataImported?: (data: any[]) => void;
 }

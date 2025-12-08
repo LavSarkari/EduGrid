@@ -18,6 +18,7 @@ from faculty.models import Faculty, FacultySubject, FacultyWorkloadConstraints
 from curriculum.models import Curriculum
 from .models import Timetable, TimetableCell, SpecialClass, GenerationConstraintReport
 from .common import CellAlreadyOccupiedError, ConstraintTracker, TimetableGrid
+from students.models import StudentElective
 
 
 class PriorityQueueGenerator:
@@ -87,14 +88,36 @@ class PriorityQueueGenerator:
         self.daily_workload_tracker = defaultdict(lambda: defaultdict(int)) # teacher_id -> day -> hours
         
         # NEP 2020 Workload Limits (Hours/Week)
-        self.MAX_WORKLOAD = {
-            'Professor': 14, # Usually 12-14
-            'Associate Professor': 14,
-            'Assistant Professor': 16,
-            'Head of Department': 12, # Reduced load for admin
-            'Lecturer': 18, # Higher load
-            'default': 16
-        }
+        # NEP 2020 Workload Limits (Hours/Week)
+        self.MAX_WORKLOAD = {}
+        try:
+            from faculty.models import RankWorkload
+            rank_workloads = RankWorkload.objects.all()
+            if rank_workloads.exists():
+                for rw in rank_workloads:
+                    self.MAX_WORKLOAD[rw.rank] = rw.max_workload
+            else:
+                # Fallback defaults if DB is empty
+                self.MAX_WORKLOAD = {
+                    'Professor': 14,
+                    'Associate Professor': 14,
+                    'Assistant Professor': 16,
+                    'Head of Department': 12,
+                    'Lecturer': 18,
+                }
+        except Exception as e:
+            print(f"Error loading rank workloads: {e}")
+            self.MAX_WORKLOAD = {
+                'Professor': 14,
+                'Associate Professor': 14,
+                'Assistant Professor': 16,
+                'Head of Department': 12,
+                'Lecturer': 18,
+            }
+        
+        # Ensure default exists
+        if 'default' not in self.MAX_WORKLOAD:
+            self.MAX_WORKLOAD['default'] = 16
         
     def generate(self, num_candidates=1) -> List[dict]:
         """Main generation workflow - Generates N candidates"""
@@ -102,7 +125,7 @@ class PriorityQueueGenerator:
         candidates = []
         
         for i in range(num_candidates):
-            print(f"🔄 Generating Candidate {i+1}/{num_candidates}")
+            print(f"Generating Candidate {i+1}/{num_candidates}")
             
             # Reset state for new candidate
             self._reset_state()
@@ -131,6 +154,7 @@ class PriorityQueueGenerator:
                 # Step 4-6: Fill Slots
                 self._fill_special_classes()
                 self._fill_labs()
+                self._fill_elective_groups() # NEW: Priority 2.5
                 self._fill_regular_classes()
                 self._fill_empty_slots()
                 
@@ -178,54 +202,63 @@ class PriorityQueueGenerator:
                 )
                 
                 # Save Cells
-                for (day, period), assignment in grid_obj.grid.items():
-                    if not assignment:
+                for (day, period), assignments in grid_obj.grid.items():
+                    if not assignments:
                         continue
                         
-                    if assignment.get('is_recess'):
+                    # Handle if assignments is not a list (backward compatibility)
+                    if not isinstance(assignments, list):
+                        assignments = [assignments]
+                        
+                    for assignment in assignments:
+                        if assignment.get('is_recess'):
+                            TimetableCell.objects.create(
+                                timetable=timetable,
+                                day=day,
+                                period=period,
+                                is_break=True,
+                                subject=None,
+                                faculty=None,
+                                room=None,
+                                is_lab=False
+                            )
+                            continue
+
+                        # Handle Guest Lecturer / Mock Objects (Negative IDs)
+                        subject = assignment['subject']
+                        teacher = assignment['teacher']
+                        room = assignment['room']
+                        
+                        subject_fk = subject
+                        subject_name = subject.name if subject else ""
+                        
+                        # Check for mock subject (negative ID)
+                        if subject and getattr(subject, 'id', 0) < 0:
+                            subject_fk = None
+                            
+                        teacher_fk = teacher
+                        teacher_name = teacher.name if teacher else ""
+                        
+                        # Check for mock teacher (negative ID)
+                        if teacher and getattr(teacher, 'id', 0) < 0:
+                            teacher_fk = None
+                            
+                        # Extract basket info if present
+                        basket_id = assignment.get('basket_id')
+
                         TimetableCell.objects.create(
                             timetable=timetable,
                             day=day,
                             period=period,
-                            is_break=True,
-                            subject=None,
-                            faculty=None,
-                            room=None,
-                            is_lab=False
+                            subject=subject_fk,
+                            subject_name=subject_name,
+                            faculty=teacher_fk,
+                            faculty_name=teacher_name,
+                            room=room,
+                            is_lab=assignment.get('is_lab', False),
+                            is_elective=assignment.get('is_elective', False),
+                            basket_id=basket_id
                         )
-                        continue
-
-                    # Handle Guest Lecturer / Mock Objects (Negative IDs)
-                    subject = assignment['subject']
-                    teacher = assignment['teacher']
-                    room = assignment['room']
-                    
-                    subject_fk = subject
-                    subject_name = subject.name if subject else ""
-                    
-                    # Check for mock subject (negative ID)
-                    if subject and getattr(subject, 'id', 0) < 0:
-                        subject_fk = None
-                        
-                    teacher_fk = teacher
-                    teacher_name = teacher.name if teacher else ""
-                    
-                    # Check for mock teacher (negative ID)
-                    if teacher and getattr(teacher, 'id', 0) < 0:
-                        teacher_fk = None
-
-                    TimetableCell.objects.create(
-                        timetable=timetable,
-                        day=day,
-                        period=period,
-                        subject=subject_fk,
-                        subject_name=subject_name,
-                        faculty=teacher_fk,
-                        faculty_name=teacher_name,
-                        room=room,
-                        is_lab=assignment.get('is_lab', False),
-                        is_break=False
-                    )
                 
                 saved_timetables.append(timetable)
             
@@ -249,6 +282,9 @@ class PriorityQueueGenerator:
         }
         self.workload_tracker = defaultdict(int)
         self.daily_workload_tracker = defaultdict(lambda: defaultdict(int))
+        
+        # Track classes per subject per day
+        self.subject_classes_per_day = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
 
     def _randomize_data(self):
         """Shuffle data for variation"""
@@ -354,23 +390,12 @@ class PriorityQueueGenerator:
 
         # NEW: Randomize data order if requested (for retries)
         if self.randomize:
-            random.shuffle(self.subjects)
-            # Re-sort to keep Labs first even after shuffle? 
-            # Actually, for retries, full shuffle might be better to break gridlocks.
-            # But let's keep Labs priority high.
-            lab_subjects = [s for s in self.subjects if s.is_lab]
-            other_subjects = [s for s in self.subjects if not s.is_lab]
-            random.shuffle(lab_subjects)
-            random.shuffle(other_subjects)
-            self.subjects = lab_subjects + other_subjects
-            
-            random.shuffle(self.teachers)
-            random.shuffle(self.labs)
-    
+            self._randomize_data()
+
     def pre_validate(self) -> bool:
         """Check basic feasibility before attempting generation"""
         errors = []
-        
+
         # Check: rooms >= batches
         available_rooms = Room.objects.count()
         if available_rooms < len(self.batches):
@@ -386,7 +411,7 @@ class PriorityQueueGenerator:
         if len(self.teachers) < unique_subjects:
             errors.append({
                 'type': 'INSUFFICIENT_TEACHERS',
-                'severity': 'CRITICAL',
+                'severity': 'WARNING',
                 'message': f'Need at least {unique_subjects} teachers but only {len(self.teachers)} available',
                 'suggestion': 'Hire more teachers or reduce subject load per semester'
             })
@@ -495,7 +520,7 @@ class PriorityQueueGenerator:
                 drafts.sort(key=lambda x: x.quality_score or 0, reverse=True)
                 selected_timetables.append(drafts[0])
         
-        print(f"\n🔍 Loading {len(selected_timetables)} existing timetables to prevent conflicts...")
+        print(f"\nLoading {len(selected_timetables)} existing timetables to prevent conflicts...")
         
         # Mark teachers and rooms as occupied based on existing cells
         for timetable in selected_timetables:
@@ -546,7 +571,7 @@ class PriorityQueueGenerator:
                          except Exception:
                             pass
         
-        print(f"   ✅ Marked occupied slots from existing timetables")
+        print(f"   Marked occupied slots from existing timetables")
     
     def _fill_special_classes(self):
         """Priority 1: Fill pre-assigned special classes"""
@@ -705,13 +730,225 @@ class PriorityQueueGenerator:
                         f'{lab_subject.id}_{batch.id}',
                         'Could not find consecutive free slots in 2nd half'
                     )
+
+    def _fill_elective_groups(self):
+        """Priority 2.5: Fill Elective Groups (Parallel Scheduling)"""
+        elective_subjects = [s for s in self.subjects if s.is_elective and s.basket_id]
+        
+        if not elective_subjects:
+            return
+
+        # Group by Basket
+        baskets = defaultdict(list)
+        for s in elective_subjects:
+            baskets[s.basket_id].append(s)
+            
+        print(f"   Scheduling {len(baskets)} elective baskets...")
+        
+        # Detect Inter-Basket Conflicts (Shared Students)
+        # basket_conflicts[basket_id] = set(other_basket_ids)
+        basket_conflicts = defaultdict(set)
+        
+        # Optimization: Pre-fetch all student selections
+        # Map: basket_id -> set(student_ids)
+        basket_students = defaultdict(set)
+        
+        # Query DB for student enrollments in these baskets
+        basket_ids = list(baskets.keys())
+        selections = StudentElective.objects.filter(basket_id__in=basket_ids)
+        
+        for sel in selections:
+            basket_students[sel.basket_id].add(sel.student_id)
+            
+        # Compare baskets for overlap
+        for b1 in basket_ids:
+            for b2 in basket_ids:
+                if b1 >= b2: continue
+                # sensitive check: if ANY intersection of students
+                if not basket_students[b1].isdisjoint(basket_students[b2]):
+                    basket_conflicts[b1].add(b2)
+                    basket_conflicts[b2].add(b1)
+                    print(f"      ⚠️ Basket {b1} conflicts with Basket {b2} (Student Overlap)")
+
+        # Schedule each Basket
+        # Heuristic: Schedule larger baskets (more subjects) first? Or simply iterate.
+        sorted_baskets = sorted(baskets.items(), key=lambda x: len(x[1]), reverse=True)
+        
+        # Track assigned time slots for baskets to enforce conflicts
+        # basket_slots[basket_id] = set((day, lecture_num))
+        basket_slots = defaultdict(set)
+        
+        for basket_id, subjects in sorted_baskets:
+            # We need to find N slots (based on credits) where ALL subjects in basket can be scheduled
+            # Assumption: All electives in a basket have same credits/frequency. Take max.
+            hours_needed = max(s.credits or 3 for s in subjects)
+            
+            hours_assigned = 0
+            attempts = 0
+            
+            while hours_assigned < hours_needed and attempts < 50:
+                attempts += 1
+                
+                # Find a Common Free Slot for ALL subjects in this basket
+                # Rules:
+                # 1. Slot must be free for Batch (CORE) calculation?
+                #    Yes, the batch grid itself must effectively be 'free' from CORE subjects.
+                #    Actually, since we allow parallel, we just need to check if *ANY* existing assignment is CORE.
+                #    If existing assignment is ELECTIVE(Basket X), and X clashes with Current Basket, then Block.
+                # 2. Teacher must be free for EACH subject.
+                # 3. Room must be free for EACH subject.
+                
+                # Iterate all slots
+                days = list(self.working_days)
+                if self.randomize:
+                    import random
+                    random.shuffle(days)
+                
+                found_slot = None
+                
+                for day in days:
+                    if found_slot: break
+                    
+                    # Periods
+                    periods = list(range(1, self.lectures_per_day + 1))
+                    if self.randomize:
+                        random.shuffle(periods)
+                        
+                    for period in periods:
+                        if found_slot: break
+                        
+                        # --- VALIDATION START ---
+                        
+                        # 1. Check Batch Availability (No Core Clash, No Basket Clash)
+                        # We used to check 'is_occupied', but now grid is list.
+                        # Logic:
+                        # - If list is empty: OK.
+                        # - If list has assignments:
+                        #   - If any is CORE/LAB (priority != 2.5): FAIL (Slot taken by core).
+                        #   - If all are ELECTIVE (priority == 2.5/custom):
+                        #     - Check Basket Conflict.
+                        #     - If assigned_basket in basket_conflicts[current_basket]: FAIL.
+                        #     - If assigned_basket == current_basket: FAIL (Already scheduled here? No, loop handles uniqueness).
+                        
+                        is_slot_valid = True
+                        
+                        # Check all relevant batches (assuming electives might span batches, 
+                        # but usually Elective Group is for specific batches. 
+                        # Current implementation assumes single batch generation mostly, 
+                        # but self.batches is list.
+                        
+                        for batch in self.batches:
+                            assignments = self.batch_grids[batch.id].get_assignment(day, period)
+                            if assignments:
+                                # It's a list now
+                                for existing in assignments:
+                                    # Check strict types
+                                    if existing.get('priority') != 2.5: 
+                                        # Core/Lab/Special occupies this slot
+                                        is_slot_valid = False
+                                        break
+                                    
+                                    # It is an elective. Check Basket ID
+                                    # We need to store basket_id in assignment for this check to work easily
+                                    existing_basket = existing.get('basket_id')
+                                    if existing_basket and existing_basket in basket_conflicts[basket_id]:
+                                        is_slot_valid = False
+                                        break
+                                    
+                                    # Also prevent same basket twice in same slot (redundant but safe)
+                                    if existing_basket == basket_id:
+                                        is_slot_valid = False
+                                        break
+                                        
+                            if not is_slot_valid: break
+                        
+                        if not is_slot_valid: continue
+                        
+                        # 2. Check Teacher & Room Availability for ALL subjects in basket
+                        # We need to find a valid (Teacher, Room) pair for EVERY subject.
+                        # If we can't find resources for even one subject, this slot is invalid for the basket.
+                        
+                        subject_assignments = []
+                        used_room_ids = set()
+                        
+                        for subject in subjects:
+                            # Find Teacher
+                            teacher = self._find_teacher_for_subject(subject, day, period)
+                            if not teacher:
+                                is_slot_valid = False
+                                break
+                            
+                            # Find Room
+                            room = self._find_free_room(day, period, exclude_ids=used_room_ids)
+                            if not room:
+                                is_slot_valid = False
+                                break
+                            used_room_ids.add(room.id)
+                                
+                            subject_assignments.append({
+                                'subject': subject,
+                                'teacher': teacher,
+                                'room': room
+                            })
+                            
+                        if not is_slot_valid: continue
+                        
+                        # 3. Success! We found a slot where all subjects can run
+                        found_slot = (day, period, subject_assignments)
+                        break
+                
+                if found_slot:
+                    day, period, assignments_list = found_slot
+                    
+                    # Apply assignments
+                    for task in assignments_list:
+                        sub = task['subject']
+                        tea = task['teacher']
+                        roo = task['room']
+                        
+                        final_assignment = {
+                            'subject': sub,
+                            'teacher': tea,
+                            'room': roo,
+                            'is_lab': False,
+                            'is_special': False,
+                            'is_elective': True,
+                            'basket_id': basket_id,
+                            'priority': 2.5
+                        }
+                        
+                        # Assign to ALL batches (elective applies to all)
+                        for batch in self.batches:
+                            self.batch_grids[batch.id].assign(day, period, final_assignment)
+                            
+                        # Assign to Teacher
+                        self.teacher_grids[tea.id].assign(day, period, final_assignment)
+                        
+                        # Assign to Room
+                        if roo.id not in self.room_grids:
+                             self.room_grids[roo.id] = TimetableGrid(roo.id, 'ROOM', self.working_days, self.lectures_per_day)
+                        self.room_grids[roo.id].assign(day, period, final_assignment)
+                        
+                        # Track Workload
+                        self.workload_tracker[tea.id] += 1
+                        self.daily_workload_tracker[tea.id][day] += 1
+                    
+                    hours_assigned += 1
+                    basket_slots[basket_id].add((day, period))
+            
+            if hours_assigned < hours_needed:
+                print(f"      ⚠️ Could not fully schedule Basket {basket_id} ({hours_assigned}/{hours_needed})")
+                self.constraints.mark_unfulfilled('elective_basket', str(basket_id), f"Only {hours_assigned}/{hours_needed} slots found")
+            else:
+                 self.constraints.mark_fulfilled('elective_basket', str(basket_id))
     
     def _fill_regular_classes(self):
         """Priority 3: Fill regular lectures (MAX 2 classes per subject per day)"""
-        regular_subjects = [s for s in self.subjects if not s.is_lab]
+        # Filter out Labs AND Electives (handled separately)
+        regular_subjects = [s for s in self.subjects if not s.is_lab and not s.is_elective]
         
-        # Track classes per subject per day (NEW CONSTRAINT)
-        subject_classes_per_day = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+        # Track classes per subject per day (Moved to instance variable self.subject_classes_per_day)
+        # subject_classes_per_day = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
         
         for subject in regular_subjects:
             hours_needed = subject.credits or 3
@@ -722,7 +959,7 @@ class PriorityQueueGenerator:
                 while hours_assigned < hours_needed:
                     # Find BEST available slot with constraint and scoring
                     slot = self._find_best_slot(
-                        batch.id, subject, subject_classes_per_day
+                        batch.id, subject
                     )
                     
                     if slot:
@@ -751,7 +988,7 @@ class PriorityQueueGenerator:
                             self.daily_workload_tracker[teacher.id][day] += 1
                             
                             # Track subject classes for this day
-                            subject_classes_per_day[batch.id][day][subject.id] += 1
+                            self.subject_classes_per_day[batch.id][day][subject.id] += 1
                             
                             hours_assigned += 1
                             self.constraints.mark_fulfilled('regular', f'{subject.id}_{batch.id}_{hours_assigned}')
@@ -778,7 +1015,7 @@ class PriorityQueueGenerator:
         
         return True
     
-    def _find_teacher_for_subject(self, subject: Subject, day=None) -> Optional[Faculty]:
+    def _find_teacher_for_subject(self, subject: Subject, day=None, period=None) -> Optional[Faculty]:
         """Find an available teacher who can teach this subject and fits workload constraints"""
         # Check FacultySubject relations
         faculty_subjects = list(FacultySubject.objects.filter(
@@ -787,19 +1024,22 @@ class PriorityQueueGenerator:
         ).select_related('faculty'))
         
         # Also check legacy 'subject' field on Faculty model (for imported data)
-        # This is a fallback if no explicit relation exists
-        potential_teachers = [t for t in self.teachers if t.subject and t.subject.lower() == subject.name.lower()]
+        potential_teachers = [t for t in self.teachers if t.subject and t.subject.strip().lower() == subject.name.strip().lower()]
         
         # Combine candidates (avoid duplicates)
         candidates_set = {fs.faculty for fs in faculty_subjects}
         for teacher in potential_teachers:
             if teacher not in candidates_set:
                 candidates_set.add(teacher)
-                # Create a dummy wrapper to mimic structure if needed, or just append to candidates list below
         
         # Sort by current workload (Least Loaded First) to balance load
         candidates = []
         for teacher in candidates_set:
+            # 1. Strict Availability Check (if period provided)
+            if day and period:
+                if self.teacher_grids[teacher.id].is_occupied(day, period): continue
+                if teacher.id in self.global_busy_list['teacher'][day][period]: continue
+
             current_load = self.workload_tracker[teacher.id]
             max_load = self.MAX_WORKLOAD.get(teacher.rank, self.MAX_WORKLOAD['default'])
             
@@ -808,7 +1048,6 @@ class PriorityQueueGenerator:
                 continue
                 
             # Check Daily Limit (if day is provided)
-            # Limit: n - 1 (where n = lectures_per_day)
             if day:
                 daily_load = self.daily_workload_tracker[teacher.id][day]
                 if daily_load >= (self.lectures_per_day - 1):
@@ -822,6 +1061,31 @@ class PriorityQueueGenerator:
         if candidates:
             return candidates[0][0]
         
+        return None
+
+    def _find_free_room(self, day, period, exclude_ids=None):
+        """Find ANY free room (Lecture type) for a specific slot"""
+        # Load rooms if not loaded (optimization: should be in _load_data, but lazy load here)
+        if not hasattr(self, '_lecture_rooms'):
+            self._lecture_rooms = list(Room.objects.filter(room_type='Lecture'))
+            import random
+            random.shuffle(self._lecture_rooms)
+            
+        for room in self._lecture_rooms:
+            # Check Excluded
+            if exclude_ids and room.id in exclude_ids: continue
+            
+            # Check Global
+            if room.id in self.global_busy_list['room'][day][period]: continue
+            
+            # Check Grid
+            # Lazy init grid if missing
+            if room.id not in self.room_grids:
+                 self.room_grids[room.id] = TimetableGrid(room.id, 'ROOM', self.working_days, self.lectures_per_day)
+                 
+            if self.room_grids[room.id].is_occupied(day, period): continue
+            
+            return room
         return None
     
     def _find_free_lab_room(self, day: str, start_lecture: int, duration: int) -> Optional[Room]:
@@ -890,7 +1154,7 @@ class PriorityQueueGenerator:
             
         return score
 
-    def _find_best_slot(self, batch_id: int, subject: Subject, subject_classes_per_day: dict) -> Optional[Tuple]:
+    def _find_best_slot(self, batch_id: int, subject: Subject) -> Optional[Tuple]:
         """Find BEST available slot based on scoring (replaces First Fit)"""
         batch_grid = self.batch_grids.get(batch_id)
         if not batch_grid:
@@ -914,7 +1178,7 @@ class PriorityQueueGenerator:
         # Scan ALL slots to find the best one
         for day in self.working_days:
             # CONSTRAINT: Max 2 classes of same subject per day
-            if subject_classes_per_day[batch_id][day][subject.id] >= 2:
+            if self.subject_classes_per_day[batch_id][day][subject.id] >= 2:
                 continue
             
             for lecture_num in range(1, self.lectures_per_day + 1):
@@ -981,6 +1245,10 @@ class PriorityQueueGenerator:
                     for subject in subjects_pool:
                         if subject.is_lab: continue # Don't fill single slots with labs
                         
+                        # CONSTRAINT: Max 2 classes of same subject per day (Fix for "minor mistake")
+                        if self.subject_classes_per_day[batch.id][day][subject.id] >= 2:
+                            continue
+                        
                         teacher = self._find_teacher_for_subject(subject)
                         if not teacher: continue
                         
@@ -1026,6 +1294,9 @@ class PriorityQueueGenerator:
                                 self.workload_tracker[teacher.id] += 1
                                 self.daily_workload_tracker[teacher.id][day] += 1
                                 
+                                # Track subject classes for this day
+                                self.subject_classes_per_day[batch.id][day][subject.id] += 1
+                                
                                 self.constraints.mark_fulfilled('gap_fill', f'{subject.name}_{batch.code}')
                                 filled = True
                                 break
@@ -1065,6 +1336,7 @@ class PriorityQueueGenerator:
                     faculty=assignment['teacher'],
                     room=assignment['room'],
                     is_lab=assignment.get('is_lab', False),
+                    is_elective=assignment.get('is_elective', False),
                     is_break=False
                 )
             

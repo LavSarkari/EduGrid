@@ -1,0 +1,16 @@
+code,capacity,room_type,is_shared
+Y-202,60,Lecture,False
+Y-310,60,Lecture,False
+S-202,60,Lecture,False
+Y-203,60,Lecture,False
+Y-204,60,Lecture,False
+Y-205,60,Lecture,False
+S-203,60,Lecture,False
+S-204,60,Lecture,False
+S-205,60,Lecture,False
+A-101,60,Lecture,False
+A-102,60,Lecture,False
+A-103,60,Lecture,False
+LAB-1,30,Lab,False
+LAB-2,30,Lab,False
+LAB-3,30,Lab,False

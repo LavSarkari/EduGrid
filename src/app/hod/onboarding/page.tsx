@@ -28,7 +28,6 @@ interface OnboardingData {
     name: string;
     email: string;
     rank: string;
-    primary_subject: string;
     subjects_taught: string[];
   }>;
   curriculum: Array<{
@@ -180,6 +179,7 @@ export default function HoDOnboardingPage() {
     }));
   };
 
+
   const addFaculty = () => {
     setData(prev => ({
       ...prev,
@@ -188,7 +188,6 @@ export default function HoDOnboardingPage() {
         name: '',
         email: '',
         rank: 'lecturer',
-        primary_subject: '',
         subjects_taught: [],
       }]
     }));
@@ -626,11 +625,49 @@ export default function HoDOnboardingPage() {
                   onClick={() => setImportMode(importMode === 'faculty' ? null : 'faculty')}
                   className="text-sm text-primary hover:underline"
                 >
-                  {importMode === 'faculty' ? "Back to Manual Entry" : "Import from CSV"}
+                  {importMode === 'faculty' ? "Back to Manual Entry" : "Import Faculty CSV"}
+                </button>
+                <button
+                  onClick={() => setImportMode(importMode === 'faculty_subjects' ? null : 'faculty_subjects')}
+                  className="text-sm text-primary hover:underline ml-4"
+                >
+                  {importMode === 'faculty_subjects' ? "Back to Manual Entry" : "Import Faculty-Subject Mapping"}
                 </button>
               </div>
 
-              {importMode === 'faculty' ? (
+              {importMode === 'faculty_subjects' ? (
+                <DataImport
+                  type="faculty_subjects"
+                  onDataImported={(imported) => {
+                    // Map subjects to faculty
+                    setData(prev => {
+                      const updatedFaculty = [...prev.faculty];
+
+                      imported.forEach((row: any) => {
+                        const email = row.faculty_email || row['Faculty Email'] || row.Email;
+                        const subject = row.subject_name || row['Subject Name'] || row.Subject;
+
+                        if (email && subject) {
+                          const facultyIndex = updatedFaculty.findIndex(f => f.email.toLowerCase() === email.toLowerCase());
+                          if (facultyIndex >= 0) {
+                            const currentSubjects = updatedFaculty[facultyIndex].subjects_taught || [];
+                            if (!currentSubjects.includes(subject)) {
+                              updatedFaculty[facultyIndex] = {
+                                ...updatedFaculty[facultyIndex],
+                                subjects_taught: [...currentSubjects, subject]
+                              };
+                            }
+                          }
+                        }
+                      });
+
+                      return { ...prev, faculty: updatedFaculty };
+                    });
+                    setImportMode(null);
+                    alert("Faculty-Subject mappings imported successfully!");
+                  }}
+                />
+              ) : importMode === 'faculty' ? (
                 <DataImport
                   type="faculty"
                   onDataImported={(imported) => {
@@ -639,7 +676,6 @@ export default function HoDOnboardingPage() {
                       name: f.name || f.Name || '',
                       email: f.email || f.Email || '',
                       rank: (f.rank || f.Rank || 'assistant_professor').toLowerCase().replace(' ', '_'),
-                      primary_subject: f.primary_subject || f['Primary Subject'] || f.Subject || '',
                       subjects_taught: []
                     }));
                     setData(prev => ({
@@ -713,13 +749,19 @@ export default function HoDOnboardingPage() {
                               <option value="lecturer">Lecturer</option>
                             </select>
                           </div>
-                          <div>
-                            <label className="text-xs text-muted">Primary Subject</label>
-                            <SubjectAutocomplete
-                              value={faculty.primary_subject}
-                              onChange={(value) => updateFaculty(index, 'primary_subject', value)}
-                              placeholder="Type to search subjects..."
-                            />
+                        </div>
+                        <div>
+                          <label className="text-xs text-muted">Subjects Taught</label>
+                          <div className="text-xs p-2 bg-gray-50 rounded border min-h-[38px]">
+                            {faculty.subjects_taught && faculty.subjects_taught.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {faculty.subjects_taught.map((s, i) => (
+                                  <span key={i} className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[10px]">{s}</span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-gray-400 italic">Import mapping to populate</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -745,16 +787,16 @@ export default function HoDOnboardingPage() {
               <div className="flex justify-between items-center">
                 <h2 className="text-xl font-semibold">Step 5: Year-wise Curriculum</h2>
                 <button
-                  onClick={() => setImportMode(importMode === 'curriculum' ? null : 'curriculum')}
+                  onClick={() => setImportMode(importMode === 'subjects' ? null : 'subjects')}
                   className="text-sm text-primary hover:underline"
                 >
-                  {importMode === 'curriculum' ? "Back to Manual Entry" : "Import from CSV"}
+                  {importMode === 'subjects' ? "Back to Manual Entry" : "Import Subjects CSV"}
                 </button>
               </div>
 
-              {importMode === 'curriculum' ? (
+              {importMode === 'subjects' ? (
                 <DataImport
-                  type="curriculum"
+                  type="subjects"
                   onDataImported={(imported) => {
                     // Group by Year and Semester
                     const grouped = new Map<string, any>();
@@ -774,10 +816,14 @@ export default function HoDOnboardingPage() {
                       }
 
                       const entry = grouped.get(key);
-                      if (row.subject_name || row['Subject Name'] || row.Subject || row.Name) {
+                      // Handle both new 'subjects.csv' format (name) and potential legacy formats
+                      const subjectName = row.name || row.Name || row.subject_name || row['Subject Name'] || row.Subject;
+                      const credits = parseInt(row.credits || row.Credits) || 3;
+
+                      if (subjectName) {
                         entry.subjects.push({
-                          name: row.subject_name || row['Subject Name'] || row.Subject || row.Name,
-                          credits: parseInt(row.credits || row.Credits) || 3
+                          name: subjectName,
+                          credits: credits
                         });
                       }
                     });
