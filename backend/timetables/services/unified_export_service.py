@@ -7,13 +7,19 @@ from reportlab.lib.units import inch, cm
 from io import BytesIO
 from collections import defaultdict
 from ..models import Timetable, TimetableCell
+from universities.models import University
 
 class UnifiedMasterExportService:
     def __init__(self):
         self.matrix = defaultdict(lambda: defaultdict(list))
         self.legend = {}
-        self.days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-        self.periods = [1, 2, 3, 4, 5, 6, 7, 8]
+        # Full potential range
+        self.all_days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+        self.all_periods = [1, 2, 3, 4, 5, 6, 7, 8]
+        
+        # Effective range (will be filtered)
+        self.days = []
+        self.periods = []
         
     def generate_master_pdf(self):
         """
@@ -22,18 +28,24 @@ class UnifiedMasterExportService:
         # 1. Fetch Data
         self._fetch_and_aggregate_data()
         
-        # 2. Setup PDF Buffer
+        # 2. Dynamic Filtering: Remove empty days/periods
+        self.days = [d for d in self.all_days if any(self.matrix[d][p] for p in self.all_periods)]
+        self.periods = [p for p in self.all_periods if any(self.matrix[d][p] for d in self.all_days)]
+        
+        if not self.days: self.days = ['Mon'] # Fallback
+        if not self.periods: self.periods = [1] # Fallback
+        
+        # 3. Fetch University Info (assuming single university context or first available)
+        uni_name = "Unified Master Timetable"
+        university = University.objects.first()
+        if university:
+            uni_name = f"{university.name} – Master Timetable"
+
+        # 4. Setup PDF Buffer
         buffer = BytesIO()
         
         # Calculate dynamic height based on data volume
-        # We need a custom page size if A2 is too small, but let's start with A2 landscape
-        # Actually, for "one giant grid", we might need a custom page size.
-        
-        # Heuristic: 
-        # Base height for header/footer: 4 inch
-        # Height per day: (max_entries_in_any_slot_of_day * 1.5 cm)
-        
-        total_height_cm = 10 # Header/Footer
+        total_height_cm = 8 # Header/Footer margin
         
         for day in self.days:
             max_entries = 0
@@ -41,14 +53,22 @@ class UnifiedMasterExportService:
                 max_entries = max(max_entries, len(self.matrix[day][p]))
             
             # Minimum 3cm per day, plus space for entries
+            # Heuristic: 1.2cm per stacked entry
             day_height = max(3, max_entries * 1.2)
             total_height_cm += day_height
             
         # Add legend height
         legend_rows = len(self.legend) // 4 + 1
-        total_height_cm += legend_rows * 0.8
+        total_height_cm += legend_rows * 0.8 + 5 # +5 for legend header/spacing
         
-        page_width = 80 * cm  # Very wide
+        # Dynamic Width: 3cm (Day Col) + N * 8cm (Period Cols)
+        # If fewer periods, we can make columns wider to fill A2, or just fit content
+        # Let's stick to a readable width per period.
+        col_width_per_period = 9 * cm
+        page_width = (4 * cm) + (len(self.periods) * col_width_per_period) + (5 * cm) # Margins
+        
+        # Ensure at least A2 width if small
+        page_width = max(page_width, 60*cm)
         page_height = max(50 * cm, total_height_cm * cm)
         
         custom_page_size = (page_width, page_height)
@@ -72,19 +92,20 @@ class UnifiedMasterExportService:
             spaceAfter=20
         )
         
-        elements.append(Paragraph("Unified Master Timetable – Institute Level", title_style))
+        elements.append(Paragraph(uni_name, title_style))
+        # Optional Subtitle
+        elements.append(Paragraph("Institute Level Schedule", ParagraphStyle('Sub', parent=styles['Normal'], alignment=1, fontSize=14)))
         elements.append(Spacer(1, 20))
         
-        # 3. Build Table Data
+        # 5. Build Table Data
         table_data = self._build_table_data()
         
-        # 4. Create Table
-        # Column widths: First col (Day) fixed, others dynamic
-        col_widths = [3*cm] + [9*cm] * len(self.periods)
+        # 6. Create Table
+        col_widths = [3*cm] + [col_width_per_period] * len(self.periods)
         
         t = Table(table_data, colWidths=col_widths, repeatRows=1)
         
-        # 5. Styling
+        # 7. Styling
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.navy),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -104,13 +125,18 @@ class UnifiedMasterExportService:
         elements.append(t)
         elements.append(Spacer(1, 30))
         
-        # 6. Add Legend
+        # 8. Add Legend
         elements.append(Paragraph("<b>Subject Legend</b>", styles['Heading2']))
         elements.append(Spacer(1, 10))
         
         legend_data = self._build_legend_table_data()
         if legend_data:
-            legend_table = Table(legend_data, colWidths=[18*cm]*4)
+            # Legend table width should span mostly full page
+            # Distribute 4 cols evenly
+            avail_width = page_width - 4*cm
+            legend_col_w = avail_width / 4
+            
+            legend_table = Table(legend_data, colWidths=[legend_col_w]*4)
             legend_table.setStyle(TableStyle([
                  ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
                  ('FONTSIZE', (0, 0), (-1, -1), 9),
@@ -131,7 +157,6 @@ class UnifiedMasterExportService:
         for timetable in timetables:
             batch = timetable.batch
             dept_code = batch.department.code if batch.department else "GEN"
-            batch_identifier = f"{batch.year}-{batch.section}" # e.g. "3-A"
             
             cells = TimetableCell.objects.filter(timetable=timetable).select_related('subject')
             
@@ -162,11 +187,6 @@ class UnifiedMasterExportService:
             row = [day]
             for p in self.periods:
                 entries = self.matrix[day][p]
-                
-                # Sort entries: By Dept -> Year -> Section
-                # Format is (Year-Section-Sub-Dept), so we split to sort
-                # This is a bit hacker-y but works for display
-                # We want readable stacking
                 
                 if entries:
                     # Sort logic: Extract Dept (last part) then Year (first part)
