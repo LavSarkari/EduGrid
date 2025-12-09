@@ -369,10 +369,13 @@ class PriorityQueueGenerator:
         batch_course_ids = [b.course_id for b in self.batches if b.course_id]
         batch_years = [b.year for b in self.batches]
         
+        # Normalize semester
+        semester_relative = 1 if self.semester % 2 != 0 else 2
+        
         curriculum_entries = Curriculum.objects.filter(
             course_id__in=batch_course_ids,
             year__in=batch_years,
-            semester=self.semester
+            semester=semester_relative
         ).select_related('subject')
         
         self.subjects = [entry.subject for entry in curriculum_entries]

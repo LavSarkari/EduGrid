@@ -86,6 +86,10 @@ class TimetableConflictDetector:
         # Exclude the current timetable being edited
         if self.timetable_id:
             conflicting_cells = conflicting_cells.exclude(timetable_id=self.timetable_id)
+            
+            # Also exclude OTHER timetables for the SAME batch (mutually exclusive options)
+            if self.timetable and self.timetable.batch_id:
+                conflicting_cells = conflicting_cells.exclude(timetable__batch_id=self.timetable.batch_id)
         
         # Exclude specific cell if updating
         if exclude_cell_id:
@@ -93,15 +97,22 @@ class TimetableConflictDetector:
         
         if conflicting_cells.exists():
             cell = conflicting_cells.first()
+            
+            # Use WARNING severity for ALL conflicts to allow override
+            severity = ConflictSeverity.WARNING
+            is_draft = cell.timetable.status == 'DRAFT'
+            prefix = "Potential conflict" if is_draft else "Teacher is busy"
+            
             return True, {
                 'type': ConflictType.TEACHER_CONFLICT,
-                'severity': ConflictSeverity.CRITICAL,
-                'message': f"Teacher is already teaching {cell.timetable.batch.code} at {day}-P{period}",
+                'severity': severity,
+                'message': f"{prefix} with {cell.timetable.batch.code} ({cell.timetable.status}) at {day}-P{period}",
                 'details': {
                     'teacher_id': teacher_id,
                     'conflicting_batch': cell.timetable.batch.code if cell.timetable.batch else 'Unknown',
                     'conflicting_subject': cell.subject.name if cell.subject else cell.subject_name or 'Unknown',
                     'conflicting_timetable_id': cell.timetable_id,
+                    'status': cell.timetable.status
                 }
             }
         
@@ -136,20 +147,31 @@ class TimetableConflictDetector:
         
         if self.timetable_id:
             conflicting_cells = conflicting_cells.exclude(timetable_id=self.timetable_id)
+            
+            # Also exclude OTHER timetables for the SAME batch (mutually exclusive options)
+            if self.timetable and self.timetable.batch_id:
+                conflicting_cells = conflicting_cells.exclude(timetable__batch_id=self.timetable.batch_id)
         
         if exclude_cell_id:
             conflicting_cells = conflicting_cells.exclude(id=exclude_cell_id)
         
         if conflicting_cells.exists():
             cell = conflicting_cells.first()
+            
+            # Use WARNING severity for ALL conflicts to allow override (User Request)
+            severity = ConflictSeverity.WARNING
+            is_draft = cell.timetable.status == 'DRAFT'
+            prefix = "Potential conflict" if is_draft else "Room is occupied"
+            
             return True, {
                 'type': ConflictType.ROOM_CONFLICT,
-                'severity': ConflictSeverity.CRITICAL,
-                'message': f"Room is already occupied by {cell.timetable.batch.code} at {day}-P{period}",
+                'severity': severity,
+                'message': f"{prefix} by {cell.timetable.batch.code} ({cell.timetable.status}) at {day}-P{period}",
                 'details': {
                     'room_id': room_id,
                     'conflicting_batch': cell.timetable.batch.code if cell.timetable.batch else 'Unknown',
                     'conflicting_timetable_id': cell.timetable_id,
+                    'status': cell.timetable.status
                 }
             }
         
@@ -261,7 +283,10 @@ class TimetableConflictDetector:
                 teacher_id, day, period, exclude_cell_id=cell_id
             )
             if has_conflict:
-                conflicts.append(details)
+                if details['severity'] == ConflictSeverity.CRITICAL:
+                    conflicts.append(details)
+                else:
+                    warnings.append(details)
             
             # Check workload
             workload_warnings = self.check_workload_constraints(teacher_id, day)
@@ -273,7 +298,10 @@ class TimetableConflictDetector:
                 room_id, day, period, exclude_cell_id=cell_id
             )
             if has_conflict:
-                conflicts.append(details)
+                if details['severity'] == ConflictSeverity.CRITICAL:
+                    conflicts.append(details)
+                else:
+                    warnings.append(details)
         
         return {
             'valid': len(conflicts) == 0,

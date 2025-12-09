@@ -104,11 +104,16 @@ def export_bulk_timetables(request):
                 return Response({'error': 'Invalid batch_id', 'type': 'ValidationError'}, status=400)
             queryset = queryset.filter(batch_id=int(batch_id))
             
-        semester = request.GET.get('semester')
         if semester:
             if not str(semester).isdigit():
                 return Response({'error': 'Invalid semester', 'type': 'ValidationError'}, status=400)
             queryset = queryset.filter(semester=int(semester))
+
+        year = request.GET.get('year')
+        if year:
+            if not str(year).isdigit():
+                return Response({'error': 'Invalid year', 'type': 'ValidationError'}, status=400)
+            queryset = queryset.filter(batch__year=int(year))
             
         if not queryset.exists():
             return Response({'error': 'No approved timetables found to export', 'type': 'NotFound'}, status=404)

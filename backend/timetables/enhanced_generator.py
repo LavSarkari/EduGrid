@@ -136,8 +136,35 @@ class EnhancedTimetableGenerator:
         # 6. Calculate domains
         for subject_req in self.subjects:
             self.domains[subject_req.subject.id] = self._calculate_domain(subject_req)
+            
+        # 7. Load global occupancy (Approved Timetables)
+        self._load_global_occupancy()
         
         print(f"✓ Loaded {len(self.faculty)} faculty, {len(self.rooms)} rooms, {len(self.subjects)} subjects")
+    
+    def _load_global_occupancy(self):
+        """Load occupancy from other APPROVED/ACTIVE timetables"""
+        # Initialize global trackers
+        self.global_room_occupancy = defaultdict(set)
+        self.global_faculty_occupancy = defaultdict(set)
+        
+        # Fetch approved cells from OTHER batches
+        approved_cells = TimetableCell.objects.filter(
+            timetable__status__in=['APPROVED', 'ACTIVE']
+        ).exclude(timetable__batch=self.batch).select_related('timetable', 'room', 'faculty')
+        
+        count = 0
+        for cell in approved_cells:
+            key = (cell.day, cell.period)
+            
+            if cell.room_id:
+                self.global_room_occupancy[cell.room_id].add(key)
+            
+            if cell.faculty_id:
+                self.global_faculty_occupancy[cell.faculty_id].add(key)
+            count += 1
+            
+        print(f"   🔒 Locked {count} global slots from existing timetables")
     
     def _generate_slots(self) -> List[Tuple[str, int]]:
         """Generate all possible time slots based on configuration"""
@@ -190,11 +217,19 @@ class EnhancedTimetableGenerator:
         """Load subjects from curriculum"""
         # Get subjects for this batch's course, year, and semester
         if self.batch.course_id:
+            # Normalize absolute semester (1-8) to relative semester (1-2)
+            # Sem 1, 3, 5, 7 -> 1 (Odd)
+            # Sem 2, 4, 6, 8 -> 2 (Even)
+            semester_relative = 1 if self.semester % 2 != 0 else 2
+            
             curriculum_entries = Curriculum.objects.filter(
                 course_id=self.batch.course_id,
                 year=self.batch.year,
-                semester=self.semester
+                semester=semester_relative
             ).select_related('subject')
+            
+            # DEBUG-LOG
+            print(f"   🔍 Searching Curriculum: Year {self.batch.year}, Sem {semester_relative} (Abs: {self.semester}) -> Found {curriculum_entries.count()}")
             
             for entry in curriculum_entries:
                 subject_req = SubjectRequirement(
@@ -649,6 +684,13 @@ class EnhancedTimetableGenerator:
         
         # Check room availability
         if key in self.room_schedule.get(room.id, {}):
+            return False
+            
+        # CHECK GLOBAL OCCUPANCY
+        if hasattr(self, 'global_room_occupancy') and key in self.global_room_occupancy.get(room.id, set()):
+            return False
+            
+        if hasattr(self, 'global_faculty_occupancy') and key in self.global_faculty_occupancy.get(faculty.id, set()):
             return False
         
         # NEW: Check faculty's explicit availability from database

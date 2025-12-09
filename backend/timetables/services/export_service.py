@@ -451,12 +451,12 @@ class TimetableExportService:
             grid = {day: {p: None for p in periods} for day in days}
             for day, periods_dict in days_data.items():
                 for period, data in periods_dict.items():
-                    grid[day][period] = {
+                    grid[day][period] = [{
                         'subject': data['subject'],
                         'faculty': data['batch'],  # Show batch instead of faculty name
                         'room': data['room'],
                         'is_break': data['is_break']
-                    }
+                    }]
             
             schedules[teacher_name] = {
                 'meta': {
@@ -506,12 +506,12 @@ class TimetableExportService:
             grid = {day: {p: None for p in periods} for day in days}
             for day, periods_dict in days_data.items():
                 for period, data in periods_dict.items():
-                    grid[day][period] = {
+                    grid[day][period] = [{
                         'subject': f"{data['batch']} - {data['subject']}",  # Show batch + subject
                         'faculty': data['faculty'],
                         'room': '',  # Room is already the lab name
                         'is_break': data['is_break']
-                    }
+                    }]
             
             schedules[lab_name] = {
                 'meta': {
