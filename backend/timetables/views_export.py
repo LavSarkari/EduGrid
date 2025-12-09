@@ -137,3 +137,26 @@ def export_bulk_timetables(request):
     except Exception as e:
         logger.exception("Bulk export failed")
         return Response({'error': str(e), 'type': type(e).__name__}, status=500)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def export_unified_master_timetable(request):
+    """
+    Export ONE single giant master timetable PDF combining all data.
+    """
+    try:
+        from .services.unified_export_service import UnifiedMasterExportService
+        
+        service = UnifiedMasterExportService()
+        pdf_buffer = service.generate_master_pdf()
+        
+        filename = f"Unified_Master_Timetable_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+        
+        response = HttpResponse(pdf_buffer, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        return response
+        
+    except Exception as e:
+        logger.exception("Unified Master Export failed")
+        return Response({'error': str(e), 'type': type(e).__name__}, status=500)

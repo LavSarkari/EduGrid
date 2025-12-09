@@ -69,6 +69,7 @@ urlpatterns = [
     # EXPORT MUST BE FIRST! (Before any pattern with <int:timetable_id>)
     path('export/<int:timetable_id>/', export_timetable_direct, name='export-single-timetable'),
     path('export/bulk/', views_export.export_bulk_timetables, name='export-bulk-timetables'),
+    path('export/unified-master/', views_export.export_unified_master_timetable, name='export-unified-master'),
     path('export/me/', views.export_my_schedule, name='export-my-schedule'),
     path('import/', TimetableImportView.as_view(), name='import-timetable'),
     
