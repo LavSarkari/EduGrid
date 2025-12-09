@@ -297,7 +297,7 @@ def list_timetables(request):
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-@api_view(['GET', 'DELETE'])
+@api_view(['GET', 'DELETE', 'PATCH', 'PUT'])
 @permission_classes([IsAuthenticated])
 def get_timetable_details(request, timetable_id):
     """
@@ -329,11 +329,39 @@ def get_timetable_details(request, timetable_id):
                 )
         
         timetable.delete()
-        return Response(
-            {'success': True, 'message': 'Timetable deleted successfully'},
-            status=status.HTTP_200_OK
-        )
+        return Response({
+            'success': True,
+            'message': 'Timetable deleted successfully'
+        }, status=status.HTTP_200_OK)
     
+    # PATCH/PUT method
+    elif request.method in ['PATCH', 'PUT']:
+        # Check permissions - strictly same as DELETE for now
+        if request.user.role not in ['hod', 'university_admin']:
+            return Response(
+                {'error': 'Only HOD and University Admin can update timetables'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        # Check authorization for HOD
+        if request.user.role == 'hod':
+            if timetable.batch and timetable.batch.department.hod_id != request.user.id:
+                return Response(
+                    {'error': 'You can only update timetables for your department'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        serializer = TimetableSerializer(timetable, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            # Return full details just like GET to keep frontend in sync
+            cells = timetable.cells.all().select_related('subject', 'faculty', 'room')
+            return Response({
+                'timetable': serializer.data,
+                'cells': TimetableCellSerializer(cells, many=True).data
+            }, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
     # GET method
     cells = timetable.cells.all().select_related('subject', 'faculty', 'room')
     

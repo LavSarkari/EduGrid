@@ -114,6 +114,14 @@ class PriorityQueueConfigSerializer(serializers.Serializer):
         default=list,
         help_text='List of ad-hoc special classes'
     )
+
+    # Optional: List of elective IDs to include
+    selected_electives = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        default=list,
+        help_text='List of elective subject IDs to include/enable'
+    )
     
     def validate_working_days(self, value):
         """Ensure at least 5 working days"""

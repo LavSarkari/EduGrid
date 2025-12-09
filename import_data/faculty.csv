@@ -1,26 +1,9 @@
 name,email,faculty_id,rank
-Dr. Deepak Asrani,deepak.asrani@smslucknow.ac.in,FAC001,Associate Professor
-Ms. Divya Mishra,divya.mishra@smslucknow.ac.in,FAC002,Assistant Professor
-Mr. Sunit Kumar Mishra,sunit.kumar.mishra@smslucknow.ac.in,FAC003,Assistant Professor
-Mr. Shashank Gaur,shashank.gaur@smslucknow.ac.in,FAC004,Assistant Professor
-Dr. Niyati Gaur,niyati.gaur@smslucknow.ac.in,FAC005,Associate Professor
-Mr. Rahul Chaturvedi,rahul.chaturvedi@smslucknow.ac.in,FAC006,Assistant Professor
-Ms. Anamika Kumari,anamika.kumari@smslucknow.ac.in,FAC007,Assistant Professor
-Mr. Yogendra Verma,yogendra.verma@smslucknow.ac.in,FAC008,Assistant Professor
-Ms. Mamta Sharma,mamta.sharma@smslucknow.ac.in,FAC009,Assistant Professor
-Mr. Harshit Tiwari,harshit.tiwari@smslucknow.ac.in,FAC010,Assistant Professor
-Mr. Suneel Dubey,suneel.dubey@smslucknow.ac.in,FAC011,Assistant Professor
-Dr. Shobhna Singh,shobhna.singh@smslucknow.ac.in,FAC012,Associate Professor
-Ms. Renu,renu@smslucknow.ac.in,FAC013,Assistant Professor
-Mr. Arvind Kumar,arvind.kumar@smslucknow.ac.in,FAC014,Assistant Professor
-Mr. Rahul Awasthi,rahul.awasthi@smslucknow.ac.in,FAC015,Assistant Professor
-Dr. Arunesh Srivastava,arunesh.srivastava@smslucknow.ac.in,FAC016,Associate Professor
-Mr. Rahul Yadav,rahul.yadav@smslucknow.ac.in,FAC017,Assistant Professor
-Ms. Ayushi Patel,ayushi.patel@smslucknow.ac.in,FAC018,Assistant Professor
-Mr. Umesh Pratap Singh,umesh.pratap.singh@smslucknow.ac.in,FAC019,Assistant Professor
-Mr. Kuldeep Kr. Katiyar,kuldeep.kr.katiyar@smslucknow.ac.in,FAC020,Assistant Professor
-Mr. Abhishek Srivastava,abhishek.srivastava@smslucknow.ac.in,FAC021,Assistant Professor
-Ms. Amrita Narayan,amrita.narayan@smslucknow.ac.in,FAC022,Assistant Professor
-Mr. Suyash Gupta,suyash.gupta@smslucknow.ac.in,FAC023,Assistant Professor
-Mr. Kamlesh Singh,kamlesh.singh@smslucknow.ac.in,FAC024,Assistant Professor
-Mr. Deepak Dixit,deepak.dixit@smslucknow.ac.in,FAC025,Assistant Professor
+Dr. Sudip Roy,sudip.roy@cs.iitr.ac.in,FAC001,Associate Professor
+Dr. Sateesh Kumar Peddoju,sateesh@cs.iitr.ac.in,FAC002,Professor
+Dr. R. Balasubramanian,bala@cs.iitr.ac.in,FAC003,Professor
+Dr. Partha Pratim Roy,partha@cs.iitr.ac.in,FAC004,Assistant Professor
+Dr. Sandeep Kumar,sandeep@cs.iitr.ac.in,FAC005,Professor
+Dr. Millie Pant,millie@cs.iitr.ac.in,FAC006,Associate Professor
+Dr. Durga Toshniwal,durga@cs.iitr.ac.in,FAC007,Professor
+Dr. Sugata Gangopadhyay,sugata@cs.iitr.ac.in,FAC008,Professor

@@ -46,6 +46,7 @@ class PriorityQueueGenerator:
         self.lectures_per_day = config['lectures_per_day']
         self.batch_ids = config['batch_ids']
         self.semester = config['semester']
+        self.selected_electives = config.get('selected_electives', []) # List of allowed elective subject IDs
         
         # Calculate Recess Period
         if self.lectures_per_day % 2 == 0:
@@ -375,6 +376,20 @@ class PriorityQueueGenerator:
         ).select_related('subject')
         
         self.subjects = [entry.subject for entry in curriculum_entries]
+
+        # FILTER: If selected_electives provided, remove unselected electives
+        if self.selected_electives and len(self.selected_electives) > 0:
+            filtered_subjects = []
+            for sub in self.subjects:
+                # Keep if NOT elective (Core, Lab) OR if ID is in selected list
+                if not sub.is_elective or sub.id in self.selected_electives:
+                    filtered_subjects.append(sub)
+            
+            # Warn if count dropped
+            if len(filtered_subjects) < len(self.subjects):
+                print(f"Filtered electives: {len(self.subjects)} -> {len(filtered_subjects)} subjects")
+            
+            self.subjects = filtered_subjects
         
         # Load teachers
         dept_ids = [b.department_id for b in self.batches if b.department_id]

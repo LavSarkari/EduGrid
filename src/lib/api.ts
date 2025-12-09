@@ -626,6 +626,13 @@ export const timetablesAPI = {
     return apiRequest<any>(`/timetables/${id}/`);
   },
 
+  update: async (id: number, data: any) => {
+    return apiRequest<any>(`/timetables/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
   generate: async (data: {
     batch_id: number;
     title: string;
@@ -953,22 +960,11 @@ export const importAPI = {
     const formData = new FormData();
     formData.append('file', file);
 
-    // We need to use fetch directly because apiRequest assumes JSON body
-    const token = getToken();
-    const response = await fetch(`${API_BASE}/import/preview/${type}/`, {
+    // apiRequest handles FormData correctly (removes Content-Type header)
+    return apiRequest<any>(`/import/preview/${type}/`, {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
       body: formData,
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: response.statusText }));
-      throw new Error(error.detail || error.error || 'Upload failed');
-    }
-
-    return response.json();
   },
 
   confirm: async (type: string, data: any[]) => {

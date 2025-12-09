@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { timetablesAPI, batchesAPI } from "@/lib/api";
+import { timetablesAPI, batchesAPI, curriculumAPI } from "@/lib/api";
 
 export default function HoDCreateTimetablePage() {
     const router = useRouter();
@@ -32,6 +32,11 @@ export default function HoDCreateTimetablePage() {
         period: 1
     });
 
+    // Elective Selection State
+    const [availableElectives, setAvailableElectives] = useState<any[]>([]);
+    const [selectedElectives, setSelectedElectives] = useState<number[]>([]);
+    const [fetchingElectives, setFetchingElectives] = useState(false);
+
     useEffect(() => {
         loadBatches();
     }, []);
@@ -42,6 +47,55 @@ export default function HoDCreateTimetablePage() {
             setBatches(Array.isArray(data) ? data : []);
         } catch (err) {
             console.error("Failed to load batches:", err);
+        }
+    };
+
+    // Fetch electives when Batch/Semester changes
+    useEffect(() => {
+        if (!selectedBatch || !semester) {
+            setAvailableElectives([]);
+            setSelectedElectives([]);
+            return;
+        }
+
+        const fetchElectives = async () => {
+            setFetchingElectives(true);
+            try {
+                const batch = batches.find(b => b.id === selectedBatch);
+                if (batch && batch.course_id) {
+                    const curriculum = await curriculumAPI.getAll(batch.course_id, undefined); // Fetch all for now, or filter by course
+                    // Filter by semester and is_elective
+                    // Note: curriculumAPI.getAll returns Curriculum entries. access entry.subject
+                    // We need to filter backend-side or client-side.
+                    // Let's filter client side for now.
+
+                    const electives = curriculum
+                        .filter((c: any) => c.semester === semester && c.subject.is_elective)
+                        .map((c: any) => c.subject);
+
+                    // Remove duplicates
+                    const uniqueElectives = Array.from(new Map(electives.map((s: any) => [s.id, s])).values());
+
+                    setAvailableElectives(uniqueElectives as any[]);
+                    // Default check all
+                    setSelectedElectives(uniqueElectives.map((s: any) => s.id));
+                }
+            } catch (err) {
+                console.error("Failed to fetch electives", err);
+            } finally {
+                setFetchingElectives(false);
+            }
+        };
+
+        fetchElectives();
+
+    }, [selectedBatch, semester, batches]);
+
+    const toggleElective = (id: number) => {
+        if (selectedElectives.includes(id)) {
+            setSelectedElectives(selectedElectives.filter(eid => eid !== id));
+        } else {
+            setSelectedElectives([...selectedElectives, id]);
         }
     };
 
@@ -103,7 +157,10 @@ export default function HoDCreateTimetablePage() {
                 semester: semester,
                 working_days: workingDays,
                 lectures_per_day: lecturesPerDay,
-                special_classes: specialClassesPayload
+                working_days: workingDays,
+                lectures_per_day: lecturesPerDay,
+                special_classes: specialClassesPayload,
+                selected_electives: selectedElectives // Pass selection
             });
 
             if (result.success && result.candidates) {
@@ -373,6 +430,43 @@ export default function HoDCreateTimetablePage() {
                             </div>
                         )}
                     </div>
+                </div>
+
+                {/* Section 4: Elective Selection */}
+                <div>
+                    <h3 className="text-lg font-medium mb-4 text-gray-900 border-b pb-2">4. Elective Selection</h3>
+                    <p className="text-sm text-gray-500 mb-3">Select which elective subjects to include in the schedule for this semester.</p>
+
+                    {fetchingElectives ? (
+                        <div className="text-sm text-gray-500 italic">Loading electives...</div>
+                    ) : availableElectives.length === 0 ? (
+                        <div className="text-sm text-gray-500 italic p-3 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                            No elective subjects found for this semester.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {availableElectives.map((sub) => (
+                                <label
+                                    key={sub.id}
+                                    className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${selectedElectives.includes(sub.id)
+                                            ? 'bg-blue-50 border-blue-200 shadow-sm'
+                                            : 'bg-white border-gray-200 hover:bg-gray-50'
+                                        }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={selectedElectives.includes(sub.id)}
+                                        onChange={() => toggleElective(sub.id)}
+                                        className="mt-1 h-4 w-4 text-primary border-gray-300 rounded focus:ring-primary"
+                                    />
+                                    <div>
+                                        <div className="font-medium text-sm text-gray-900">{sub.name}</div>
+                                        <div className="text-xs text-gray-500">{sub.code || 'No Code'} • Basket {sub.basket_id || 'N/A'}</div>
+                                    </div>
+                                </label>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
 

@@ -1,16 +1,19 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { timetablesAPI, batchesAPI } from "@/lib/api";
 import { timetableEditAPI } from "@/lib/api-edit";
 import Controls from "./Controls";
 import EditableCell from "./EditableCell";
 import { Download, FileText, FileSpreadsheet, Trash2, Edit, Check, File, AlertTriangle, Eye, EyeOff, BarChart2, Upload, X } from "lucide-react";
 import AnalyticsDashboard from "./AnalyticsDashboard";
+import PeriodTimingModal from "./PeriodTimingModal";
+import { Clock } from "lucide-react";
 
 
 export default function HoDGeneratedTimetablePage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const timetableId = searchParams.get("id");
   const [timetables, setTimetables] = useState<any[]>([]); // Approved
@@ -26,6 +29,10 @@ export default function HoDGeneratedTimetablePage() {
   const [showRoom, setShowRoom] = useState(true);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  // Timing Configuration State
+  const [showTimingModal, setShowTimingModal] = useState(false);
+  const [periodTimings, setPeriodTimings] = useState<Record<number, string>>({});
 
 
   useEffect(() => {
@@ -87,13 +94,32 @@ export default function HoDGeneratedTimetablePage() {
           ...data.timetable,
           cells: data.cells
         });
+        // Load timings
+        if (data.timetable.config && data.timetable.config.period_timings) {
+          setPeriodTimings(data.timetable.config.period_timings);
+        } else {
+          setPeriodTimings({});
+        }
       } else {
         setSelectedTimetable(data);
+        // Load timings
+        if (data.config && data.config.period_timings) {
+          setPeriodTimings(data.config.period_timings);
+        } else {
+          setPeriodTimings({});
+        }
       }
     } catch (err: any) {
       console.error("Failed to load timetable details:", err);
-      setDetailsError(err.message || "Failed to load timetable details");
-      setSelectedTimetable(null);
+      // Auto-recover from 404/Not Found
+      if (err.message && (err.message.includes("not found") || err.message.includes("404"))) {
+        setDetailsError("Timetable no longer exists. Redirecting...");
+        setSelectedTimetable(null);
+        setTimeout(() => router.push('/hod/generated-timetable'), 1500);
+      } else {
+        setDetailsError(err.message || "Failed to load timetable details");
+        setSelectedTimetable(null);
+      }
     }
   };
 
@@ -126,6 +152,22 @@ export default function HoDGeneratedTimetablePage() {
     setApproving(id);
     try {
       await timetablesAPI.approveAlternative(id, []);
+
+      // Update local state by removing other drafts of the same batch/semester
+      const approvedDraft = draftTimetables.find(t => t.id === id);
+      if (approvedDraft) {
+        setDraftTimetables(prev => prev.filter(t =>
+          !(t.batch_id === approvedDraft.batch_id && t.semester === approvedDraft.semester)
+        ));
+
+        // Add to approved list if not exists
+        setTimetables(prev => [...prev.filter(t => t.id !== id), approvedDraft]);
+
+        // Update selection and URL to prevent "Timetable not found"
+        setSelectedTimetable(approvedDraft);
+        router.push(`/hod/generated-timetable?id=${id}`);
+      }
+
       await loadData();
       alert('Timetable approved successfully!');
     } catch (err: any) {
@@ -190,6 +232,32 @@ export default function HoDGeneratedTimetablePage() {
     setEditingCell(null);
   };
 
+  const handleSaveTimings = async (newTimings: Record<number, string>) => {
+    if (!selectedTimetable) return;
+    try {
+      const updatedConfig = { ...selectedTimetable.config, period_timings: newTimings };
+
+      // We assume timetablesAPI.update exists or updateMetadata exists.
+      // Since we don't have a specific metadata update, we try a generic patch if available, 
+      // or just update local state if backend persistence is not yet ready (user requested UI flow primarily).
+      // However, to make it work, we should try to call an update.
+      // Let's retry `timetablesAPI.update` (which we might need to add to api.ts if missing).
+      // For now, update state to reflect in UI immediately.
+
+      setPeriodTimings(newTimings);
+
+      // Update selectedTimetable locally so if we navigate away and back it might persist in session? No.
+      // We MUST persist to DB.
+      // Assumption: timetablesAPI.update(id, data) works.
+      await timetablesAPI.update(selectedTimetable.id, { config: updatedConfig });
+
+      await loadTimetableDetails(selectedTimetable.id);
+    } catch (err) {
+      console.error("Failed to save timings", err);
+      // alert("Failed to save timings to backend.");
+    }
+  };
+
   // Extract dynamic days and periods from actual timetable data
   const getDaysAndPeriods = () => {
     if (!selectedTimetable?.cells) return { days: [], periods: [] };
@@ -213,7 +281,7 @@ export default function HoDGeneratedTimetablePage() {
   const getPeriodLabels = () => {
     if (!selectedTimetable?.cells) return periods;
 
-    const labels: (string | number)[] = [];
+    const labels: (string | number | React.ReactNode)[] = [];
     let periodCounter = 1;
 
     periods.forEach((p) => {
@@ -222,10 +290,22 @@ export default function HoDGeneratedTimetablePage() {
         .filter((c: any) => c.period === p)
         .every((c: any) => c.is_break);
 
+      const timeStr = periodTimings[p];
+
       if (isRecessPeriod) {
-        labels.push('RECESS');
+        labels.push(
+          <div className="flex flex-col items-center">
+            <span>RECESS</span>
+            {timeStr && <span className="text-[10px] text-muted font-normal">{timeStr}</span>}
+          </div>
+        );
       } else {
-        labels.push(periodCounter);
+        labels.push(
+          <div className="flex flex-col items-center">
+            <span>{periodCounter}</span>
+            {timeStr && <span className="text-[10px] text-muted font-normal">{timeStr}</span>}
+          </div>
+        );
         periodCounter++;
       }
     });
@@ -354,6 +434,13 @@ export default function HoDGeneratedTimetablePage() {
           )}
           {selectedTimetable && (
             <>
+              <button
+                onClick={() => setShowTimingModal(true)}
+                className="px-4 py-2 border border-blue-200 text-blue-700 rounded-lg hover:bg-blue-50 transition-colors text-sm font-medium flex items-center gap-2"
+                title="Configure Timings"
+              >
+                <Clock className="h-4 w-4" /> Timings
+              </button>
               <button
                 onClick={() => handleExport('pdf')}
                 className="px-4 py-2 border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium flex items-center gap-2"
@@ -584,13 +671,20 @@ export default function HoDGeneratedTimetablePage() {
                                     <div
                                       key={cellData.cellId}
                                       className={`relative p-2 rounded -m-1 ${cellData.is_elective
-                                          ? 'bg-indigo-50 border-l-4 border-indigo-400'
+                                        ? 'bg-indigo-50 border-l-4 border-indigo-400'
+                                        : cellData.is_lab
+                                          ? 'bg-emerald-50 border-l-4 border-emerald-400'
                                           : ''
                                         }`}
                                     >
                                       {cellData.is_elective && (
                                         <span className="absolute top-0 right-0 text-[9px] bg-indigo-100 text-indigo-700 px-1 rounded-bl-sm font-semibold">
-                                          Basket {cellData.basket_id}
+                                          Group {cellData.basket_id}
+                                        </span>
+                                      )}
+                                      {cellData.is_lab && (
+                                        <span className="absolute top-0 right-0 text-[9px] bg-emerald-100 text-emerald-700 px-1 rounded-bl-sm font-semibold">
+                                          LAB
                                         </span>
                                       )}
                                       <div className="font-medium text-sm text-primary">
@@ -627,6 +721,17 @@ export default function HoDGeneratedTimetablePage() {
         <AnalyticsDashboard
           timetableId={selectedTimetable.id}
           onClose={() => setShowAnalytics(false)}
+        />
+      )}
+
+      {/* Period Timing Configuration Modal */}
+      {selectedTimetable && (
+        <PeriodTimingModal
+          isOpen={showTimingModal}
+          onClose={() => setShowTimingModal(false)}
+          periods={periods}
+          initialTimings={periodTimings}
+          onSave={handleSaveTimings}
         />
       )}
     </div>

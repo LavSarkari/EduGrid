@@ -81,6 +81,24 @@ class TimetableExportService:
                     
                 grid[cell.day][cell.period].append(cell_data)
 
+        # Extract period timings if available
+        period_timings = {}
+        if hasattr(timetable, 'config') and timetable.config:
+            if isinstance(timetable.config, str):
+                try:
+                    config = json.loads(timetable.config)
+                    period_timings = config.get('period_timings', {})
+                except:
+                    pass
+            elif isinstance(timetable.config, dict):
+                 period_timings = timetable.config.get('period_timings', {})
+
+        # Ensure period keys are integers
+        try:
+             period_timings = {int(k): v for k, v in period_timings.items()}
+        except:
+             pass
+
         return {
             'meta': {
                 'id': timetable.id,
@@ -93,7 +111,8 @@ class TimetableExportService:
             },
             'structure': {
                 'days': days,
-                'periods': periods
+                'periods': periods,
+                'timings': period_timings
             },
             'grid': grid
         }
@@ -139,6 +158,12 @@ class TimetableExportService:
                 # Don't increment counter for RECESS
             else:
                 row_label = f'P{period_counter}'
+                
+                # Append timing if available
+                timing = data['structure'].get('timings', {}).get(p)
+                if timing:
+                    row_label += f"\n{timing}"
+                
                 period_counter += 1
             
             row = [row_label]
@@ -289,7 +314,11 @@ class TimetableExportService:
             cell.alignment = center_align
             
         for p_idx, p in enumerate(periods, start=5):
-            ws.cell(row=p_idx, column=1, value=f'P{p}').alignment = center_align
+            label = f'P{p}'
+            timing = data['structure'].get('timings', {}).get(p)
+            if timing:
+                label += f"\n{timing}"
+            ws.cell(row=p_idx, column=1, value=label).alignment = center_align
             
             for d_idx, day in enumerate(days, start=2):
                 cell_list = grid[day].get(p)

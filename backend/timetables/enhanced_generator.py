@@ -40,6 +40,7 @@ class SubjectRequirement:
     requires_lab: bool
     lab_hours: int = 0
     is_elective: bool = False
+    basket_id: Optional[int] = None  # Added for parallel scheduling
     priority: int = 0
 
 
@@ -202,6 +203,7 @@ class EnhancedTimetableGenerator:
                     requires_lab=hasattr(entry.subject, 'requires_lab') and entry.subject.requires_lab,
                     lab_hours=getattr(entry.subject, 'lab_hours', 0),
                     is_elective=not entry.is_core,
+                    basket_id=entry.subject.basket_id if not entry.is_core else None,
                     priority=0  # Will be calculated later
                 )
                 self.subjects.append(subject_req)
@@ -417,11 +419,22 @@ class EnhancedTimetableGenerator:
         # PRIORITY: Fill special classes first
         if self.special_classes:
             print(f"   ⭐ Assigning {len(self.special_classes)} special/priority classes first...")
+            print(f"   ⭐ Assigning {len(self.special_classes)} special/priority classes first...")
             self._assign_special_classes()
         
+        # PRIORITY: Assign Elective Groups (Parallel Scheduling)
+        print("   🧩 Assigning elective groups parallelly...")
+        self._assign_elective_groups()
+        
         for subject_req in self.subjects:
+            # Check if already assigned (e.g. by parallel logic)
+            current_assigned = sum(1 for c in self.cells if c.subject.id == subject_req.subject.id)
             hours_needed = subject_req.hours_per_week
-            hours_assigned = 0
+            
+            if current_assigned >= hours_needed:
+                continue
+
+            hours_assigned = current_assigned
             
             while hours_assigned < hours_needed:
                 # Find best slot for this subject
@@ -493,7 +506,117 @@ class EnhancedTimetableGenerator:
             except Exception as e:
                 print(f"   ❌ Error assigning special class: {str(e)}")
                 self.warnings.append(f"Special class error: {str(e)}")
-    
+
+    def _assign_elective_groups(self):
+        """
+        Group electives by basket_id and schedule them in parallel slots.
+        """
+        # Group subjects by basket_id
+        baskets: Dict[int, List[SubjectRequirement]] = defaultdict(list)
+        for sub in self.subjects:
+            if sub.is_elective and sub.basket_id:
+                baskets[sub.basket_id].append(sub)
+        
+        assigned_subjects = set()
+
+        for basket_id, group_subjects in baskets.items():
+            if not group_subjects:
+                continue
+                
+            print(f"   Basket {basket_id}: Scheduling {len(group_subjects)} subjects in parallel")
+            
+            # Sort group by difficulty (e.g. constraints) if needed, but here treat as whole
+            # Try to find common slots for ALL subjects in basket
+            # We need 'hours_per_week' slots (assuming all electives in basket have same credits)
+            
+            hours_needed = max(s.hours_per_week for s in group_subjects) # Usually same
+            hours_assigned = 0
+            
+            # We iterate slots and check if VALID for ALL subjects
+            # This is strict. If no common slot, we might fail.
+            
+            # Simple heuristic: Try all slots, score them for the group
+            valid_group_slots = []
+            
+            for day, period in self.slots:
+                # Check if slot is available for ALL subjects in group
+                # (i.e. Faculty free, Room free for EACH subject)
+                
+                # Check 1: Is slot blocked for this batch? 
+                # Electives run parallel, so they SHARE the batch slot.
+                # So we check if the batch slot is FREE (no Core subject scheduled).
+                # Note: Once we schedule ONE elective, the batch slot is 'occupied' by that elective ID.
+                # But parallel electives share it.
+                # Logic: If batch_schedule has 'Elective Basket X', it's allowed.
+                # But currently batch_schedule maps (day, period) -> subject_id.
+                # It doesn't support list.
+                # However, for checking avail, we just need to ensure NO CORE subject is there.
+                
+                if (day, period) in self.batch_schedule:
+                    # Slot taken. Is it taken by a subject from THIS basket?
+                    # Since we assign sequentially, this check is tricky.
+                    # We are finding a NEW slot. So slot must be empty for batch.
+                    continue
+                
+                # Check specific constraints for each subject
+                all_possible = True
+                
+                # We need to pair each subject with its faculty/room for this slot
+                # A subject might have multiple faculty options. We need ONE valid combination for the whole group.
+                
+                group_assignments = [] # List of (subject, faculty, room)
+                
+                # Iterate each subject in group (Best Effort)
+                current_slot_assignments = []
+                
+                for subject_req in group_subjects:
+                    # Find valid faculty/room for this subject at this slot
+                    domain = self.domains.get(subject_req.subject.id, [])
+                    slot_options = [d for d in domain if d.day == day and d.period == period]
+                    
+                    found_combo = None
+                    for opt in slot_options:
+                        # Check dynamic availability (live check)
+                        if self._is_slot_available(day, period, opt.faculty, opt.room):
+                            # Temporary check against current group_assignments to avoid resource collision WITHIN group
+                            conflict_internal = False
+                            for _, f_assigned, r_assigned in current_slot_assignments:
+                                if opt.faculty == f_assigned or opt.room == r_assigned:
+                                    conflict_internal = True
+                                    break
+                            
+                            if not conflict_internal:
+                                found_combo = (subject_req.subject, opt.faculty, opt.room)
+                                break
+                    
+                    if found_combo:
+                        current_slot_assignments.append(found_combo)
+                
+                # If we found at least 1 subject, consider this a candidate slot
+                if len(current_slot_assignments) > 0:
+                     valid_group_slots.append({
+                         'day': day, 
+                         'period': period, 
+                         'assignments': current_slot_assignments,
+                         'count': len(current_slot_assignments)
+                     })
+            
+            # Sort valid slots by how many subjects fit (Descending)
+            valid_group_slots.sort(key=lambda x: x['count'], reverse=True)
+
+            if len(valid_group_slots) >= hours_needed:
+                chosen_slots = valid_group_slots[:hours_needed]
+                
+                for slot in chosen_slots:
+                    day_s = slot['day']
+                    period_s = slot['period']
+                    print(f"      -> Locking Parallel Slot: {day_s} P{period_s} (Assigned: {slot['count']})")
+                    
+                    for sub_obj, fac_obj, room_obj in slot['assignments']:
+                        self._assign_slot(sub_obj, day_s, period_s, fac_obj, room_obj)
+            else:
+                print(f"   ⚠️ Could not find {hours_needed} parallel slots for Basket {basket_id}. Available: {len(valid_group_slots)}")
+                self.warnings.append(f"Basket {basket_id} (Parallel): Not enough common slots found.")
     def _find_best_slot(self, subject_req: SubjectRequirement) -> Optional[SlotAssignment]:
         """Find the best slot for a subject using scoring function"""
         valid_slots = []

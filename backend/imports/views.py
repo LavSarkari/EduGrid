@@ -168,8 +168,8 @@ class ConfirmView(APIView):
                             errors.append(f"Row {i+1}: Name is required")
                             continue
                             
-                        # Create Subject
-                        subject, created = Subject.objects.get_or_create(
+                        # Create or Update Subject
+                        subject, created = Subject.objects.update_or_create(
                             name__iexact=name,
                             university=university,
                             defaults={
@@ -179,7 +179,8 @@ class ConfirmView(APIView):
                                 'lectures_per_week': item.get('lectures_per_week', 3),
                                 'is_lab': item.get('is_lab', False),
                                 'lab_duration': item.get('lab_duration', 0),
-                                'university': university,
+                                'is_elective': item.get('is_elective', False),
+                                'basket_id': item.get('basket_id'),
                                 'department': department # Assign to department if HOD
                             }
                         )

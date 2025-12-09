@@ -1,10 +1,16 @@
 from rest_framework import serializers
 from .models import Curriculum
+from subjects.serializers import SubjectSerializer
 
+def get_subject_queryset():
+    from subjects.models import Subject
+    return Subject.objects.all()
 
 class CurriculumSerializer(serializers.ModelSerializer):
-    subject_name = serializers.CharField(source='subject.name', read_only=True)
-    subject_code = serializers.CharField(source='subject.code', read_only=True)
+    subject = SubjectSerializer(read_only=True)
+    subject_id = serializers.PrimaryKeyRelatedField(
+        queryset=get_subject_queryset, source='subject', write_only=True
+    )
     
     class Meta:
         model = Curriculum

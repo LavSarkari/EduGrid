@@ -7,7 +7,7 @@ import SubjectAutocomplete from "@/components/SubjectAutocomplete";
 
 export default function HoDEditDataPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"faculty" | "batches" | "rooms" | "subjects">("faculty");
+  const [activeTab, setActiveTab] = useState<"faculty" | "batches" | "rooms" | "subjects" | "electives">("faculty");
   const [faculty, setFaculty] = useState<any[]>([]);
   const [batches, setBatches] = useState<any[]>([]);
   const [rooms, setRooms] = useState<any[]>([]);
@@ -125,7 +125,8 @@ export default function HoDEditDataPage() {
         } else {
           await roomsAPI.create(formData);
         }
-      } else if (activeTab === "subjects") {
+      } else if (activeTab === "subjects" || activeTab === "electives") {
+        // Handle both standard subjects and electives via same API
         if (editingItem) {
           await subjectsAPI.update(editingItem.id, formData);
         } else {
@@ -148,7 +149,9 @@ export default function HoDEditDataPage() {
     } else if (activeTab === "rooms") {
       return { code: "", capacity: 50, room_type: "Lecture", is_shared: false };
     } else if (activeTab === "subjects") {
-      return { name: "", code: "" };
+      return { name: "", code: "", is_elective: false };
+    } else if (activeTab === "electives") {
+      return { name: "", code: "", is_elective: true, basket_id: 1, max_capacity: 60 };
     }
     return {};
   };
@@ -160,7 +163,7 @@ export default function HoDEditDataPage() {
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
         <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
           <h2 className="text-xl font-semibold mb-4">
-            {editingItem ? `Edit ${activeTab.slice(0, -1)}` : `Add New ${activeTab.slice(0, -1)}`}
+            {editingItem ? `Edit ${activeTab.replace('electives', 'Elective')}` : `Add New ${activeTab.replace('electives', 'Elective')}`}
           </h2>
           <form onSubmit={handleSave} className="space-y-4">
             {activeTab === "faculty" && (
@@ -331,7 +334,7 @@ export default function HoDEditDataPage() {
               </>
             )}
 
-            {activeTab === "subjects" && (
+            {(activeTab === "subjects" || activeTab === "electives") && (
               <>
                 <div>
                   <label className="text-sm font-medium">Subject Name *</label>
@@ -341,6 +344,7 @@ export default function HoDEditDataPage() {
                     value={formData.name || ""}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     required
+                    disabled={activeTab === 'electives' && editingItem && formData.activeTabOverride === 'electives'} // Lock name if editing capacity
                   />
                 </div>
                 <div>
@@ -350,8 +354,52 @@ export default function HoDEditDataPage() {
                     className="input w-full mt-1"
                     value={formData.code || ""}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                    disabled={activeTab === 'electives' && editingItem && formData.activeTabOverride === 'electives'}
                   />
                 </div>
+
+                {/* Elective Toggle */}
+                <div className="flex items-center gap-2 pt-2 border-t border-gray-100 mt-2">
+                  <input
+                    type="checkbox"
+                    id="is_elective"
+                    checked={formData.is_elective || false}
+                    onChange={(e) => setFormData({ ...formData, is_elective: e.target.checked })}
+                    className="h-4 w-4 text-primary rounded ring-offset-2 focus:ring-2"
+                  />
+                  <label htmlFor="is_elective" className="text-sm font-medium text-gray-700">
+                    Is this an Elective Subject?
+                  </label>
+                </div>
+
+                {formData.is_elective && (
+                  <div className="bg-indigo-50 p-4 rounded-lg mt-2 space-y-3 border border-indigo-100">
+                    <div>
+                      <label className="text-sm font-medium text-indigo-900">Group ID *</label>
+                      <p className="text-xs text-indigo-600 mb-1">Subjects in same group happen at same time.</p>
+                      <input
+                        type="number"
+                        min="1"
+                        className="input w-full mt-1 border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500"
+                        value={formData.basket_id || 1}
+                        onChange={(e) => setFormData({ ...formData, basket_id: parseInt(e.target.value) || 1 })}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-indigo-900">Student Count (Max Capacity) *</label>
+                      <p className="text-xs text-indigo-600 mb-1">Used to validate room size.</p>
+                      <input
+                        type="number"
+                        min="1"
+                        className="input w-full mt-1 border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500"
+                        value={formData.max_capacity || 60}
+                        onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 60 })}
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -372,7 +420,7 @@ export default function HoDEditDataPage() {
             </div>
           </form>
         </div>
-      </div>
+      </div >
     );
   };
 
@@ -381,13 +429,13 @@ export default function HoDEditDataPage() {
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-semibold">Edit Data</h2>
         <button className="btn-primary" onClick={handleAdd}>
-          + Add {activeTab === "faculty" ? "Faculty" : activeTab === "batches" ? "Batch" : activeTab === "rooms" ? "Room" : "Subject"}
+          + Add {activeTab === "faculty" ? "Faculty" : activeTab === "batches" ? "Batch" : activeTab === "rooms" ? "Room" : activeTab === "electives" ? "Elective" : "Subject"}
         </button>
       </div>
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-border">
-        {(["faculty", "batches", "rooms", "subjects"] as const).map((tab) => (
+        {(["faculty", "batches", "rooms", "subjects", "electives"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -400,6 +448,7 @@ export default function HoDEditDataPage() {
           </button>
         ))}
       </div>
+
 
       {/* Content */}
       {loading ? (
@@ -573,6 +622,7 @@ export default function HoDEditDataPage() {
             </div>
           )}
 
+
           {activeTab === "subjects" && (
             <div className="card">
               <div className="card-header">Subjects</div>
@@ -584,6 +634,7 @@ export default function HoDEditDataPage() {
                         <tr className="border-b border-border">
                           <th className="py-2 pr-4">Name</th>
                           <th className="py-2 pr-4">Code</th>
+                          <th className="py-2 pr-4">Type</th>
                           <th className="py-2 pr-4">Actions</th>
                         </tr>
                       </thead>
@@ -592,6 +643,15 @@ export default function HoDEditDataPage() {
                           <tr key={s.id} className="border-b border-border last:border-0">
                             <td className="py-2 pr-4">{s.name}</td>
                             <td className="py-2 pr-4">{s.code || "—"}</td>
+                            <td className="py-2 pr-4">
+                              {s.is_elective ? (
+                                <span className="bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded text-xs font-medium">
+                                  Elective (Group {s.basket_id})
+                                </span>
+                              ) : (
+                                <span className="text-muted">Core</span>
+                              )}
+                            </td>
                             <td className="py-2 pr-4">
                               <div className="flex gap-2">
                                 <button
@@ -619,11 +679,81 @@ export default function HoDEditDataPage() {
               </div>
             </div>
           )}
+
+          {activeTab === "electives" && (
+            <div className="card">
+              <div className="card-header bg-indigo-50 border-indigo-100 text-indigo-900">
+                Elective Capacities & Groups
+              </div>
+              <div className="card-content">
+                <div className="mb-4 text-sm text-muted">
+                  Manage student counts and groupings for parallel elective scheduling.
+                  All subjects in the same <strong>Group</strong> will be scheduled in the same time slot.
+                </div>
+                {subjects.filter(s => s.is_elective).length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="text-left text-muted">
+                        <tr className="border-b border-border">
+                          <th className="py-2 pr-4">Subject</th>
+                          <th className="py-2 pr-4">Code</th>
+                          <th className="py-2 pr-4">Group ID</th>
+                          <th className="py-2 pr-4 w-32">Student Count (Capacity)</th>
+                          <th className="py-2 pr-4">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {subjects.filter(s => s.is_elective).sort((a, b) => (a.basket_id || 0) - (b.basket_id || 0)).map((s) => (
+                          <tr key={s.id} className="border-b border-border last:border-0 bg-white hover:bg-gray-50 transition-colors">
+                            <td className="py-2 pr-4 font-medium">{s.name}</td>
+                            <td className="py-2 pr-4 text-muted">{s.code || "—"}</td>
+                            <td className="py-2 pr-4">
+                              <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded font-bold">
+                                {s.basket_id || "Unassigned"}
+                              </span>
+                            </td>
+                            <td className="py-2 pr-4 text-center font-mono">
+                              {s.max_capacity || 60}
+                            </td>
+                            <td className="py-2 pr-4">
+                              <div className="flex gap-2">
+                                <button
+                                  className="text-sm font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-3 py-1 rounded hover:bg-indigo-100 transition-colors"
+                                  onClick={() => handleEdit({ ...s, activeTabOverride: 'electives' })}
+                                >
+                                  Edit Capacity
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                    <p className="text-muted mb-2">No elective subjects found.</p>
+                    <button
+                      onClick={() => {
+                        setActiveTab('subjects');
+                        handleAdd();
+                        setFormData({ ...getDefaultFormData(), is_elective: true, basket_id: 1 });
+                      }}
+                      className="text-primary font-medium hover:underline"
+                    >
+                      + Create your first Elective in Subjects tab
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 
       {renderModal()}
-    </div>
+    </div >
   );
 }
+
 

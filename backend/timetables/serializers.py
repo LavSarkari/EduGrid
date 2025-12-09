@@ -7,6 +7,7 @@ from faculty.models import Faculty
 
 class TimetableCellSerializer(serializers.ModelSerializer):
     subject_name = serializers.SerializerMethodField()
+    subject_code = serializers.SerializerMethodField() # Added for compact display
     room_code = serializers.SerializerMethodField()
     faculty_name = serializers.SerializerMethodField()
     basket_id = serializers.SerializerMethodField()
@@ -18,6 +19,10 @@ class TimetableCellSerializer(serializers.ModelSerializer):
         if obj.subject_name:
             return obj.subject_name
         return obj.subject.name if obj.subject else None
+
+    def get_subject_code(self, obj):
+        return obj.subject.code if obj.subject else None
+
     
     def get_room_code(self, obj):
         """Get room code from foreign key relationship"""

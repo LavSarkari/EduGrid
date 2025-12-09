@@ -1,43 +1,11 @@
 faculty_email,subject_name,is_primary
-deepak.asrani@smslucknow.ac.in,Database Management Systems,False
-deepak.asrani@smslucknow.ac.in,DBMS Lab,False
-divya.mishra@smslucknow.ac.in,Web Technology,False
-divya.mishra@smslucknow.ac.in,Web Technology Lab,False
-divya.mishra@smslucknow.ac.in,DWDM,False
-sunit.kumar.mishra@smslucknow.ac.in,Design & Analysis of Algorithms,False
-shashank.gaur@smslucknow.ac.in,DAA Lab,False
-shashank.gaur@smslucknow.ac.in,Data Analytics,False
-shashank.gaur@smslucknow.ac.in,Generative AI,False
-niyati.gaur@smslucknow.ac.in,Machine Learning Techniques,False
-niyati.gaur@smslucknow.ac.in,Application of Soft Computing,False
-rahul.chaturvedi@smslucknow.ac.in,IoT Architecture & Protocols,False
-anamika.kumari@smslucknow.ac.in,Artificial Intelligence,False
-anamika.kumari@smslucknow.ac.in,AI Lab,False
-yogendra.verma@smslucknow.ac.in,Technical Class,False
-mamta.sharma@smslucknow.ac.in,Soft Skills (2nd Year),False
-harshit.tiwari@smslucknow.ac.in,Aptitude (2nd Year),False
-suneel.dubey@smslucknow.ac.in,Constitution of India,False
-shobhna.singh@smslucknow.ac.in,Constitution of India,False
-renu@smslucknow.ac.in,Deep Learning,False
-renu@smslucknow.ac.in,Deep Learning Lab,False
-arvind.kumar@smslucknow.ac.in,Cryptography & Network Security,False
-arvind.kumar@smslucknow.ac.in,CNS Lab,False
-rahul.awasthi@smslucknow.ac.in,Project Management,False
-arunesh.srivastava@smslucknow.ac.in,Startup & Entrepreneurship,False
-rahul.yadav@smslucknow.ac.in,Data Structures,False
-rahul.yadav@smslucknow.ac.in,Data Structures Lab,False
-ayushi.patel@smslucknow.ac.in,Computer Organization & Architecture,False
-ayushi.patel@smslucknow.ac.in,COA Lab,False
-umesh.pratap.singh@smslucknow.ac.in,Discrete Structures & Theory of Logic,False
-kuldeep.kr.katiyar@smslucknow.ac.in,Python Programming,False
-kuldeep.kr.katiyar@smslucknow.ac.in,Internship / Mini Project,False
-abhishek.srivastava@smslucknow.ac.in,Digital Electronics,False
-amrita.narayan@smslucknow.ac.in,Technical Communication,False
-suyash.gupta@smslucknow.ac.in,Soft Skills (2nd Year),False
-kamlesh.singh@smslucknow.ac.in,Cloud Computing,False
-deepak.dixit@smslucknow.ac.in,Aptitude (4th Year),False
-mamta.sharma@smslucknow.ac.in,Soft Skills (2nd Year),False
-mamta.sharma@smslucknow.ac.in,Soft Skills (3rd Year),False
-mamta.sharma@smslucknow.ac.in,Soft Skills (4th Year),False
-harshit.tiwari@smslucknow.ac.in,Aptitude (2nd Year),False
-harshit.tiwari@smslucknow.ac.in,Aptitude (3rd Year),False
+sudip.roy@cs.iitr.ac.in,Database Management Systems,True
+sudip.roy@cs.iitr.ac.in,DBMS Lab,True
+sateesh@cs.iitr.ac.in,Computer Networks,True
+sateesh@cs.iitr.ac.in,Computer Networks Lab,True
+bala@cs.iitr.ac.in,Operating Systems,True
+bala@cs.iitr.ac.in,Operating Systems Lab,True
+sandeep@cs.iitr.ac.in,Design and Analysis of Algorithms,True
+partha@cs.iitr.ac.in,Deep Learning,True
+durga@cs.iitr.ac.in,Natural Language Processing,True
+bala@cs.iitr.ac.in,Computer Vision,True
