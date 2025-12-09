@@ -7,7 +7,7 @@ from reportlab.lib.units import inch, cm
 from io import BytesIO
 from collections import defaultdict
 from ..models import Timetable, TimetableCell
-from universities.models import University
+
 
 class UnifiedMasterExportService:
     def __init__(self):
@@ -37,9 +37,13 @@ class UnifiedMasterExportService:
         
         # 3. Fetch University Info (assuming single university context or first available)
         uni_name = "Unified Master Timetable"
-        university = University.objects.first()
-        if university:
-            uni_name = f"{university.name} – Master Timetable"
+        try:
+            from universities.models import University
+            university = University.objects.first()
+            if university:
+                uni_name = f"{university.name} – Master Timetable"
+        except ImportError:
+            pass
 
         # 4. Setup PDF Buffer
         buffer = BytesIO()
@@ -158,16 +162,17 @@ class UnifiedMasterExportService:
             batch = timetable.batch
             dept_code = batch.department.code if batch.department else "GEN"
             
-            cells = TimetableCell.objects.filter(timetable=timetable).select_related('subject')
+            cells = TimetableCell.objects.filter(timetable=timetable).select_related('subject', 'room')
             
             for cell in cells:
                 if not cell.subject:
                     continue
                     
-                # Format: (Year-Section-SubjectCode-DeptCode)
-                # Example: (3-A-CS301-CSE)
+                # Format: (Year-Section-Subject-Room-Dept)
+                # Example: (3-A-CS301 [LT1]-CSE)
                 subject_code = cell.subject.code
-                entry_text = f"({batch.year}-{batch.section}-{subject_code}-{dept_code})"
+                room_code = f" [{cell.room.code}]" if cell.room else ""
+                entry_text = f"({batch.year}-{batch.section}-{subject_code}{room_code}-{dept_code})"
                 
                 # Add to matrix
                 self.matrix[cell.day][cell.period].append(entry_text)
