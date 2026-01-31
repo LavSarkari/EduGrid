@@ -974,3 +974,21 @@ export const importAPI = {
     });
   },
 };
+
+// Student API
+export const studentAPI = {
+  selectElective: async (basketId: number, subjectId: number) => {
+    const response = await apiRequest<{ detail: string; selection: any }>('/students/electives/select/', {
+      method: 'POST',
+      body: JSON.stringify({
+        basket_id: basketId,
+        subject_id: subjectId,
+      }),
+    });
+    return response;
+  },
+
+  getAvailableElectives: async () => {
+    return apiRequest<{ id: number; name: string; subjects: any[] }[]>('/students/electives/available/');
+  }
+};

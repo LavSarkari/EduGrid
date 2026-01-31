@@ -241,6 +241,74 @@ class ConfirmView(APIView):
                     except Exception as e:
                         errors.append(f"Row {i+1}: {str(e)}")
 
+            elif import_type == 'students':
+                for i, item in enumerate(data):
+                    try:
+                        name = item.get('name')
+                        roll_number = item.get('roll_number') or item.get('student_id')
+                        email = item.get('email')
+                        
+                        if not name or not roll_number:
+                            errors.append(f"Row {i+1}: Name and Roll Number are required")
+                            continue
+                            
+                        # Generate Composite Username
+                        # Format: UNI-DEPT-ROLL
+                        uni_code = university.code if university else 'UNI'
+                        dept_code = department.code if department else 'DEPT'
+                        
+                        # Sanitize
+                        uni_code = uni_code.upper().strip()
+                        dept_code = dept_code.upper().strip()
+                        roll_clean = str(roll_number).strip()
+                        
+                        username = f"{uni_code}-{dept_code}-{roll_clean}"
+                        
+                        # Create User Account
+                        from accounts.models import User
+                        user_account = None
+                        
+                        # Check availability
+                        if not User.objects.filter(username=username).exists():
+                             user_account = User.objects.create_user(
+                                username=username,
+                                email=email, # Can be null if not provided
+                                password='Student@123', # Default password
+                                role='student',
+                                first_name=name.split(' ')[0],
+                                last_name=name.split(' ')[1] if ' ' in name else '',
+                                university=university,
+                            )
+                        else:
+                            # User exists, maybe update?
+                            user_account = User.objects.get(username=username)
+                            
+                        # Create Student Profile
+                        from students.models import Student
+                        student_obj, created = Student.objects.update_or_create(
+                            student_id=roll_clean,
+                            university=university,
+                            defaults={
+                                'name': name,
+                                'email': email,
+                                'batch': None, # Ideally we should link batch if provided
+                                # We need logic to find batch by code if provided in CSV
+                            }
+                        )
+                        
+                        # Link Batch if 'batch_code' in CSV
+                        batch_code = item.get('batch_code') or item.get('class')
+                        if batch_code and department:
+                            from batches.models import Batch
+                            batch = Batch.objects.filter(code=batch_code, department=department).first()
+                            if batch:
+                                student_obj.batch = batch
+                                student_obj.save()
+                        
+                        count += 1
+                    except Exception as e:
+                        errors.append(f"Row {i+1}: {str(e)}")
+
             elif import_type == 'student_electives':
                 # Expected format: student_id, then columns for basket IDs
                 # Example: student_id, 101, 102

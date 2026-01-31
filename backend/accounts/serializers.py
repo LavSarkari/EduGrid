@@ -33,12 +33,11 @@ class UserCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating users"""
     password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     password2 = serializers.CharField(write_only=True, required=True, label='Confirm Password')
-    university_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
-    course_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
-    
+    university_code = serializers.CharField(write_only=True, required=False, allow_null=True)
+
     class Meta:
         model = User
-        fields = ('email', 'username', 'password', 'password2', 'first_name', 'last_name', 'role', 'university', 'course', 'university_id', 'course_id')
+        fields = ('email', 'username', 'password', 'password2', 'first_name', 'last_name', 'role', 'university', 'course', 'university_id', 'course_id', 'university_code')
         extra_kwargs = {
             'university': {'required': False, 'allow_null': True, 'write_only': False},
             'course': {'required': False, 'allow_null': True, 'write_only': False},
@@ -61,17 +60,27 @@ class UserCreateSerializer(serializers.ModelSerializer):
         
         if attrs['password'] != attrs['password2']:
             raise serializers.ValidationError({"password": "Password fields didn't match."})
+
+        # Handle university_code lookup
+        if 'university_code' in attrs:
+            code = attrs.pop('university_code')
+            if code:
+                from universities.models import University
+                try:
+                    attrs['university'] = University.objects.get(code=code)
+                except University.DoesNotExist:
+                    raise serializers.ValidationError({"university_code": "Invalid University Code"})
         
         # Handle backward compatibility: if university_id/course_id provided, convert to ForeignKey
         if 'university_id' in attrs:
             university_id = attrs.pop('university_id')
-            if university_id:
+            if university_id and not attrs.get('university'): # Only look up if not already set by code
                 from universities.models import University
                 try:
                     attrs['university'] = University.objects.get(id=university_id)
                 except University.DoesNotExist:
                     raise serializers.ValidationError({"university_id": "Invalid university ID"})
-            else:
+            elif not attrs.get('university'):
                 attrs['university'] = None
         
         if 'course_id' in attrs:
@@ -89,6 +98,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
     
     def create(self, validated_data):
         validated_data.pop('password2', None)
+        # university_code is already popped in validate
         user = User.objects.create_user(**validated_data)
         return user
 

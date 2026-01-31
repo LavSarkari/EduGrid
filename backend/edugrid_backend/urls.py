@@ -26,4 +26,5 @@ urlpatterns = [
     path('api/v1/timetables/', include('timetables.urls')),
     path('api/v1/', include('conflicts.urls')),
     path('api/v1/import/', include('imports.urls')),
+    path('api/v1/', include('students.urls')),
 ]
