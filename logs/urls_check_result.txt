@@ -1,5 +1,0 @@
-Checking path: /api/v1/timetables/export/289/
-  Resolved to view: view
-  URL Name: export-single-timetable
-
-Listing all patterns under /api/v1/timetables/:

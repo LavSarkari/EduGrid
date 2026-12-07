@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python / django
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+venv/
+.venv/
+**/venv/
+
+# logs & exports
+logs/
+*.log
+backend/exports/*.pdf
